@@ -157,6 +157,8 @@ AI 的驾驶、寻路和战术使用游戏自带的 AI，目前仍有明显不�
 
 开发规范、补丁指南和 PR 自查清单见 [Dev Docs](dev-docs/README.md#zh-cn)，开发与版本适配讨论欢迎前往 [Discord](https://discord.gg/P566xWNpEs)。
 
+项目级协作约束见 [AGENTS.md](AGENTS.md)，开发记录见 [ChangeLog](ChangeLog/)。
+
 ### 环境要求
 
 - Windows x64
@@ -421,6 +423,8 @@ To override defaults, create `tuning/<same file name>.jsonc` in the data folder 
 ## Development
 
 See [Dev Docs](dev-docs/README.md#english) for development rules, patch templates, and the PR checklist, or join [Discord](https://discord.gg/P566xWNpEs) for development and patch adaptation discussions.
+
+Repository instructions are in [AGENTS.md](AGENTS.md). Development records are in [ChangeLog](ChangeLog/).
 
 ### Requirements
 
