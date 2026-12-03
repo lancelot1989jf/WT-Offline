@@ -1,6 +1,7 @@
 # Never commit game files (copyright, size). The build reads them from a game folder.
 *.vromfs.bin
-# Allow additive patch directories named after target packs inside mod templates (never binary archives).
+# Allow additive patch directories named after target packs in mods and templates.
+!mods/*/client/packs/*.vromfs.bin/
 !mod-dev-docs/templates/**/client/packs/*.vromfs.bin/
 !mod-dev-docs/templates/**/client/packs/ui/*.vromfs.bin/
 *.vromfs.bin.orig

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "wtoffline.brimstone-tv",
+  "name": {
+    "zh-CN": "硫磺石 · 电视锁定",
+    "en": "Brimstone TV Lock"
+  },
+  "version": "1.0.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "所有使用共用硫磺石弹药的载具获得电视锁定和发射后不管的游戏效果。",
+    "en": "Gives the shared Brimstone ammunition a TV lock and fire-and-forget behavior."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"]
+}

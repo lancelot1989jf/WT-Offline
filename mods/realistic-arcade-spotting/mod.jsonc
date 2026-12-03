@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "wtoffline.realistic-arcade-spotting",
+  "name": {
+    "zh-CN": "历史模式 · 街机点亮",
+    "en": "Arcade Spotting in Realistic Battles"
+  },
+  "version": "1.0.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "空战和陆战历史使用各自街机模式的发现距离、敌方 HUD 标记和小地图显示。",
+    "en": "Uses the corresponding arcade spotting range, enemy HUD markers and map display in Air and Ground Realistic Battles."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"]
+}

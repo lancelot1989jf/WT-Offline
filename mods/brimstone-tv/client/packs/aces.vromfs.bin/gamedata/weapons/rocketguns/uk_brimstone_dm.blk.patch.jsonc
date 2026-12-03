@@ -1,0 +1,49 @@
+// The shared Brimstone round feeds every Brimstone triple rack in client 2.61.0.58.
+// Use the stock AGM-65B game optics and TV lock behavior while keeping the original
+// Brimstone rack, projectile, flight configuration and launch envelope.
+{
+  "ops": [
+    {"op": "setParam", "path": ["rocket"], "name": "guidanceType", "value": {"type": "string", "value": "optical"}},
+    {"op": "setParam", "path": ["rocket"], "name": "gunnerOpticsName", "value": {"type": "string", "value": "AGM65B"}},
+    {"op": "setParam", "path": ["rocket"], "name": "opticSightFov", "value": {"type": "point2", "value": [2.5, 2.5]}},
+    {"op": "setParam", "path": ["rocket"], "name": "rangeMax", "value": {"type": "real", "value": 18000}},
+    {"op": "removeParam", "path": ["rocket", "guidance"], "name": "permanentlyActivated"},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "warmUpTime", "value": {"type": "real", "value": 0.30000001192092896}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "acquisitionTime", "value": {"type": "real", "value": 0.10000000149011612}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "workTime", "value": {"type": "real", "value": 3600}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "useTrippleClickLockInTpv", "value": {"type": "bool", "value": true}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "applyExtraDifficultyParameters", "value": {"type": "bool", "value": true}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "uncageBeforeLaunch", "value": {"type": "bool", "value": true}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "disableTOFInHud", "value": {"type": "bool", "value": true}},
+    {"op": "removeBlock", "path": ["rocket", "guidance", "laserSeeker"]},
+    {"op": "removeBlock", "path": ["rocket", "guidance", "opticalSeeker"]},
+    {
+      "op": "addBlock",
+      "path": ["rocket", "guidance"],
+      "name": "opticalSeeker",
+      "before": "guidanceAutopilot",
+      "block": {
+        "params": [
+          {"name": "targetSignatureType", "value": {"type": "string", "value": "optic"}},
+          {"name": "rangeBand8", "value": {"type": "real", "value": 1000}},
+          {"name": "groundVehiclesAsTarget", "value": {"type": "bool", "value": true}},
+          {"name": "surfaceAsTarget", "value": {"type": "bool", "value": true}},
+          {"name": "boundaryTrack", "value": {"type": "bool", "value": true}},
+          {"name": "constantDesignationSourceType", "value": {"type": "string", "value": ""}},
+          {"name": "fov", "value": {"type": "real", "value": 0.10000000149011612}},
+          {"name": "minAngleToSun", "value": {"type": "real", "value": 0}},
+          {"name": "targetRadiusMin", "value": {"type": "real", "value": 1.5}},
+          {"name": "rangeBand0", "value": {"type": "real", "value": 12000}},
+          {"name": "rangeMax", "value": {"type": "real", "value": 24000}},
+          {"name": "rangeSurface", "value": {"type": "real", "value": 24000}},
+          {"name": "lockAngleMax", "value": {"type": "real", "value": 30}},
+          {"name": "angleMax", "value": {"type": "real", "value": 50}},
+          {"name": "rateMax", "value": {"type": "real", "value": 2.5}},
+          {"name": "prolongationTimeMax", "value": {"type": "real", "value": 1}},
+          {"name": "designationSourceType", "value": {"type": "string", "value": "camera"}},
+          {"name": "designationSourceType", "value": {"type": "string", "value": "crosshair"}}
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+// Apply the matching stock Arcade spotting and display settings to Air and Ground Realistic.
+// Only values that differ in client 2.61.0.58 need overrides.
+{
+  "ops": [
+    {"op": "setParam", "path": ["difficulty_presets", "realistic"], "name": "hudShowTankDistance", "value": true},
+    {"op": "setParam", "path": ["difficulty_presets", "realistic"], "name": "distDetection", "value": 2},
+    {"op": "setParam", "path": ["difficulty_presets", "realistic"], "name": "hudOutline", "value": true},
+    {"op": "setParam", "path": ["difficulty_presets", "realistic"], "name": "hudSendSquare", "value": false},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "hudMarkers", "value": 2},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "hudShowTankDistance", "value": true},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "hudMapAircraftMarkers", "value": 2},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "hudMapGroundMarkers", "value": 2},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "hudRadar", "value": true},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "distDetection", "value": 2},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "hudOutline", "value": true},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "rocketSpotting", "value": true},
+    {"op": "setParam", "path": ["custom_difficulty", "tank_realistic"], "name": "hudShowAttentionMarkForAircraft", "value": false}
+  ]
+}
