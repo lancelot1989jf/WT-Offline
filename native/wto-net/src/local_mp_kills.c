@@ -147,9 +147,12 @@ static void process_unit_death(uint8_t *victim, uint8_t *killer_mp, int32_t kill
     }
 }
 
+/* Stack buffer for Unit::chooseOffender; stock writes 0x124 bytes on 2.61.0.37/.58/.60. */
+#define LMP_OFFENDER_BUF_SIZE 0x180u
+
 static uint8_t *resolve_offender_killer(uint8_t *victim, int32_t *out_army)
 {
-    __declspec(align(16)) uint8_t offender[0x180];
+    __declspec(align(16)) uint8_t offender[LMP_OFFENDER_BUF_SIZE];
     uintptr_t vtbl = victim ? *(uintptr_t *)victim : 0;
     ChooseOffenderVfn choose_fn;
 
@@ -209,6 +212,11 @@ int install_local_mp_kill_hooks(void)
         { "on_unit_dead_once", g_lmp.on_unit_dead_once, (void *)&hook_on_unit_dead_once, (void **)&orig_on_unit_dead_once },
     };
 
+    if (LMP_OFFENDER_STRIDE > LMP_OFFENDER_BUF_SIZE) {
+        log_line("local_mp: Offender stride 0x%zx exceeds the 0x%x-byte stack buffer",
+            LMP_OFFENDER_STRIDE, LMP_OFFENDER_BUF_SIZE);
+        return 0;
+    }
     fn_mplayer_add_score = (MPlayerAddScoreFn)g_lmp.mplayer_add_score;
     fn_net_mark_dirty = (NetMarkDirtyFn)g_lmp.net_mark_dirty;
 

@@ -112,3 +112,4 @@ void local_mp_zones_reset(void);
 int install_local_mp_air_event_hooks(void);
 int install_local_mp_ground_ai_hooks(void);
 void local_mp_ground_ai_update(float dt);
+int install_local_mp_air_ai_sync_hooks(void);

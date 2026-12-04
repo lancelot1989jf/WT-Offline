@@ -145,6 +145,7 @@ static const LocalMpModule MODULES[] = {
     { "local_mp_damage_notifications", install_local_mp_damage_notification_hooks },
     { "local_mp_air_events", install_local_mp_air_event_hooks },
     { "local_mp_ground_ai", install_local_mp_ground_ai_hooks },
+    { "local_mp_air_ai_sync", install_local_mp_air_ai_sync_hooks },
 };
 
 static void use_core_values(void)

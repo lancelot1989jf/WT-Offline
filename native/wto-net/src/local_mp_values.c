@@ -43,6 +43,7 @@ typedef struct LmpValueSpec {
 #define DAMAGE_NOTICES "local_mp_damage_notifications"
 #define AIR_EVENTS "local_mp_air_events"
 #define GROUND_AI "local_mp_ground_ai"
+#define AIR_AI_SYNC "local_mp_air_ai_sync"
 
 static const LmpValueSpec SPECS[] = {
     A(ZONES, "apply_zone_damage", apply_zone_damage),
@@ -200,6 +201,8 @@ static const LmpValueSpec SPECS[] = {
     A(GROUND_AI, "ground_ai_drive_to_pos_update", ground_ai_drive_to_pos_update),
     O(GROUND_AI, "ground_ai_move_properties.move_system", ground_ai_move_system),
     O(GROUND_AI, "ground_ai_move_annotation.inactive", ground_ai_move_inactive),
+
+    A(AIR_AI_SYNC, "air_ai_add_unsorted_plane", air_ai_add_unsorted_plane),
 };
 
 static void store(const LmpValueSpec *spec, int64_t value, uint8_t *base)

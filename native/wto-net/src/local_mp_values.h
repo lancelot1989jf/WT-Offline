@@ -95,6 +95,8 @@ typedef struct LmpValues {
     /* local_mp_ground_ai */
     uint8_t *ground_ai_mission_action, *ground_ai_as_ground_model, *ground_ai_drive_to_pos_update;
     size_t ground_ai_move_system, ground_ai_move_inactive;
+    /* local_mp_air_ai_sync */
+    uint8_t *air_ai_add_unsorted_plane;
 } LmpValues;
 
 extern LmpValues g_lmp;
