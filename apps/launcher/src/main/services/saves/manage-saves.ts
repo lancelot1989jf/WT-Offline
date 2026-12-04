@@ -6,6 +6,7 @@ import { AppError } from '@shared/errors.ts';
 import type { InstallRecord } from '@shared/schemas/install.ts';
 import type { AccountEdits, CurrencyEdits, OfficialImportOptions, OfficialPreview, OnlineDataSource, SaveBackup, SaveDetails, SaveList, SaveRegistration, SaveTransfer, ResearchBranch, ResearchOperation, SaveAvatarChoices, SaveResearch } from '@shared/schemas/saves.ts';
 import type { SaveReply, SaveResult, SaveTask } from '../../workers/save-protocol.ts';
+import { rememberDialogPath, resolveDialogDefaultPath } from '../../util/dialog-paths.ts';
 import { maintenanceInProgress } from '../copies/copy-maintenance.ts';
 import { canonicalCopyPath, copyPathContains, listCopies, updateCopyRecord } from '../install/install-record.ts';
 import { gameProcessRunning, launchInProgress } from '../launch/launch-controller.ts';
@@ -95,15 +96,27 @@ export async function setSaveCurrencies(copyId: string, userId: string, values: 
 }
 
 export async function pickSaveArchive(window: BrowserWindow | null): Promise<{ path: string | null }> {
-  const options = { properties: ['openFile' as const], filters: [{ name: 'ZIP', extensions: ['zip'] }] };
+  const defaultPath = await resolveDialogDefaultPath('save-archive');
+  const options = {
+    properties: ['openFile' as const],
+    filters: [{ name: 'ZIP', extensions: ['zip'] }],
+    ...(defaultPath ? { defaultPath } : {}),
+  };
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
-  return { path: result.canceled ? null : result.filePaths[0] ?? null };
+  const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+  if (chosen) await rememberDialogPath('save-archive', chosen);
+  return { path: chosen };
 }
 
 export async function exportSave(copyId: string, userId: string, window: BrowserWindow | null): Promise<{ path: string | null }> {
   const copy = await requireCopy(copyId);
   await getSaveDetails(copyId, userId);
-  const options = { defaultPath: `WTOffline-save-${userId}.zip`, filters: [{ name: 'ZIP', extensions: ['zip'] }] };
+  const defaultDir = await resolveDialogDefaultPath('save-archive');
+  const fileName = `WTOffline-save-${userId}.zip`;
+  const options = {
+    defaultPath: defaultDir ? join(defaultDir, fileName) : fileName,
+    filters: [{ name: 'ZIP', extensions: ['zip'] }],
+  };
   const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
   if (result.canceled || !result.filePath) return { path: null };
   try {
@@ -113,6 +126,7 @@ export async function exportSave(copyId: string, userId: string, window: Browser
     console.error('[saves] could not export the save:', error);
     throw new AppError('save_operation_failed');
   }
+  await rememberDialogPath('save-archive', result.filePath);
   return { path: result.filePath };
 }
 
@@ -275,9 +289,16 @@ export async function copyOnlineData(copyId: string, userId: string, accountId: 
 }
 
 export async function pickOfficialBackups(window: BrowserWindow | null): Promise<string[]> {
-  const options = { properties: ['openFile' as const, 'multiSelections' as const], filters: [{ name: 'BLK', extensions: ['blk'] }] };
+  const defaultPath = await resolveDialogDefaultPath('official-backups');
+  const options = {
+    properties: ['openFile' as const, 'multiSelections' as const],
+    filters: [{ name: 'BLK', extensions: ['blk'] }],
+    ...(defaultPath ? { defaultPath } : {}),
+  };
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
-  return result.canceled ? [] : result.filePaths;
+  if (result.canceled || result.filePaths.length === 0) return [];
+  if (result.filePaths[0]) await rememberDialogPath('official-backups', result.filePaths[0]);
+  return result.filePaths;
 }
 
 export async function previewSelectedBackups(

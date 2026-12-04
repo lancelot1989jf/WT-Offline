@@ -14,7 +14,10 @@ interface FolderFieldProps {
 export function FolderField({ path, dialogTitle, disabled = false, onChosen, onError }: FolderFieldProps) {
   const { t } = useTranslation();
   const choose = (): void => {
-    ipcInvoke('dialog:pickFolder', { title: dialogTitle })
+    ipcInvoke('dialog:pickFolder', {
+      title: dialogTitle,
+      ...(path ? { defaultPath: path } : {}),
+    })
       .then(({ path: chosen }) => {
         if (chosen) onChosen(chosen);
       })

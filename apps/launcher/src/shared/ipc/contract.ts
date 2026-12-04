@@ -65,8 +65,11 @@ export const ipcContract = {
     output: z.object({ path: z.string().nullable() }),
   },
   'dialog:pickFolder': {
-    /** The dialog title, already translated by the window. */
-    input: z.object({ title: z.string().optional() }),
+    /** The dialog title, already translated by the window, and an optional starting path. */
+    input: z.object({
+      title: z.string().optional(),
+      defaultPath: z.string().optional(),
+    }),
     /** The chosen folder, or null when the player cancelled. */
     output: z.object({ path: z.string().nullable() }),
   },
