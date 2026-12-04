@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "wtoffline.typhoon-performance",
+  "name": {
+    "zh-CN": "台风 · 飞行性能与干扰物",
+    "en": "Typhoon Flight Performance and Countermeasures"
+  },
+  "version": "1.0.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "英、德、意六款现代台风的正负过载解体阈值提高至 1.5 倍，发动机推力基准提高至 1.3 倍，基础和 BOL 配置的干扰物容量提高至 3 倍。",
+    "en": "Sets structural overload limits to 1.5×, base engine thrust to 1.3× and countermeasure capacity to 3× for both standard and BOL loadouts on all six Eurofighters."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"]
+}

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "wtoffline.brimstone-gbu53-he",
+  "name": {
+    "zh-CN": "硫磺石 · GBU-53 高爆",
+    "en": "Brimstone GBU-53 HE"
+  },
+  "version": "1.0.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "将共用硫磺石弹药切换为纯高爆，采用 GBU-53 的游戏内爆炸设置。可与电视锁定模组叠加。",
+    "en": "Switches the shared Brimstone ammunition to high explosive using the in-game GBU-53 blast settings. Compatible with Brimstone TV Lock."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"]
+}

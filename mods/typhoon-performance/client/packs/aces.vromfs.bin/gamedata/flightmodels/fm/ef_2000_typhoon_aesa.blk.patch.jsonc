@@ -1,0 +1,16 @@
+{
+  "ops": [
+    {
+      "op": "setParam",
+      "path": ["Aerodynamics", "WingPlane", "Strength"],
+      "name": "CritOverload",
+      "value": {"type": "point2", "value": [-645000, 1215000]}
+    },
+    {
+      "op": "setParam",
+      "path": ["EngineType0", "Main", "ThrustMax"],
+      "name": "ThrustMax0",
+      "value": {"type": "real", "value": 7540}
+    }
+  ]
+}

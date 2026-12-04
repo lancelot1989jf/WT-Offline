@@ -1,0 +1,13 @@
+{
+  "ops": [
+    // Slot 0, bk_27_common: two internal countermeasure dispensers.
+    {"op": "setParam", "path": ["WeaponSlots", "WeaponSlot", "WeaponPreset", "Weapon[3]"], "name": "bullets", "value": 48},
+    {"op": "setParam", "path": ["WeaponSlots", "WeaponSlot", "WeaponPreset", "Weapon[4]"], "name": "bullets", "value": 48},
+
+    // Slot 0, bk_27_ltc_common: the same two dispensers plus two BOL dispensers.
+    {"op": "setParam", "path": ["WeaponSlots", "WeaponSlot", "WeaponPreset[1]", "Weapon[3]"], "name": "bullets", "value": 48},
+    {"op": "setParam", "path": ["WeaponSlots", "WeaponSlot", "WeaponPreset[1]", "Weapon[4]"], "name": "bullets", "value": 48},
+    {"op": "setParam", "path": ["WeaponSlots", "WeaponSlot", "WeaponPreset[1]", "Weapon[5]"], "name": "bullets", "value": 480},
+    {"op": "setParam", "path": ["WeaponSlots", "WeaponSlot", "WeaponPreset[1]", "Weapon[6]"], "name": "bullets", "value": 480}
+  ]
+}

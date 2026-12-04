@@ -1,0 +1,16 @@
+// Use the existing HE rocket damage mode with the GBU-53 in-game blast settings.
+// Edit the shared Brimstone asset without replacing its flight or guidance configuration.
+{
+  "ops": [
+    {"op": "setParam", "path": ["rocket"], "name": "bulletType", "value": {"type": "string", "value": "atgm_he_tank"}},
+    {"op": "setParam", "path": ["rocket"], "name": "ricochetPreset", "value": {"type": "string", "value": "he"}},
+    {"op": "setParam", "path": ["rocket"], "name": "groundRicochetPreset", "value": {"type": "string", "value": "he_ground"}},
+    {"op": "setParam", "path": ["rocket"], "name": "secondaryShattersPreset", "value": {"type": "string", "value": "ap_rocket"}},
+    {"op": "setParam", "path": ["rocket"], "name": "explosiveType", "value": {"type": "string", "value": "pbxn_109"}},
+    {"op": "setParam", "path": ["rocket"], "name": "explosiveMass", "value": {"type": "real", "value": 10.360050201416016}},
+    {"op": "removeParam", "path": ["rocket"], "name": "cumulativeSecondaryShattersPreset"},
+    {"op": "removeBlock", "path": ["rocket", "cumulativeDamage"]},
+    {"op": "removeBlock", "path": ["rocket", "kineticDamage"]},
+    {"op": "removeBlock", "path": ["rocket", "armorpower"]}
+  ]
+}
