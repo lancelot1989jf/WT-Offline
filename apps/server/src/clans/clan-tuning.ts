@@ -26,6 +26,17 @@ export interface PresetMember {
   readonly activity: number;
 }
 
+export interface PresetFillerMembers {
+  readonly activityMin: number;
+  readonly activityMax: number;
+  readonly uidBase: number;
+  readonly uidStride: number;
+  readonly callsigns: readonly string[];
+  readonly titles: readonly string[];
+  readonly icons: readonly string[];
+  readonly units: readonly string[];
+}
+
 export interface PresetClan {
   readonly id: string;
   readonly tag: string;
@@ -37,6 +48,7 @@ export interface PresetClan {
   readonly region: string;
   readonly autoAccept: boolean;
   readonly createdAfterDays: number;
+  readonly targetMemberCount: number;
   readonly rating: ModeTriple;
   readonly members: readonly PresetMember[];
 }
@@ -47,6 +59,8 @@ export interface ClanTuning {
     readonly squadronRpPerFullPeriod: number;
     readonly rewardPeriodDays: number;
     readonly historyDepthDays: number;
+    readonly rpPerActivityPoint: number;
+    readonly startingActivity: number;
     readonly startingPeriods: number;
   };
   readonly memberLimits: { readonly normal: number; readonly battalionInitial: number };
@@ -56,6 +70,8 @@ export interface ClanTuning {
   readonly presetClans: {
     readonly createdDaysAgo: number;
     readonly memberJoinSpacingMinutes: number;
+    readonly npcHistoryPeriods: number;
+    readonly fillerMembers: PresetFillerMembers;
     readonly stats: PresetClanStats;
     readonly memberRating: { readonly step: ModeTriple; readonly floor: ModeTriple };
     readonly clans: readonly PresetClan[];
@@ -64,6 +80,7 @@ export interface ClanTuning {
 
 export function readClanTuning(file: TuningReader): ClanTuning {
   const activity = file.object('activity');
+  const maxPerPeriod = activity.int('maxPerPeriod', { min: 1 });
   const limits = file.object('memberLimits');
   const leaderboard = file.object('leaderboard');
   const preset = file.object('presetClans');
@@ -71,10 +88,12 @@ export function readClanTuning(file: TuningReader): ClanTuning {
   const rating = preset.object('memberRating');
   return {
     activity: {
-      maxPerPeriod: activity.int('maxPerPeriod', { min: 1 }),
+      maxPerPeriod,
       squadronRpPerFullPeriod: activity.int('squadronRpPerFullPeriod', { min: 0 }),
       rewardPeriodDays: activity.int('rewardPeriodDays', { min: 1 }),
       historyDepthDays: activity.int('historyDepthDays', { min: 1 }),
+      rpPerActivityPoint: activity.int('rpPerActivityPoint', { min: 1 }),
+      startingActivity: activity.int('startingActivity', { min: 0, max: maxPerPeriod }),
       startingPeriods: activity.int('startingPeriods', { min: 0 }),
     },
     memberLimits: { normal: limits.int('normal', { min: 1 }), battalionInitial: limits.int('battalionInitial', { min: 1 }) },
@@ -84,10 +103,34 @@ export function readClanTuning(file: TuningReader): ClanTuning {
     presetClans: {
       createdDaysAgo: preset.int('createdDaysAgo', { min: 0 }),
       memberJoinSpacingMinutes: preset.int('memberJoinSpacingMinutes', { min: 0 }),
+      npcHistoryPeriods: preset.int('npcHistoryPeriods', { min: 0 }),
+      fillerMembers: readFillerMembers(preset.object('fillerMembers'), maxPerPeriod),
       stats: Object.fromEntries(STAT_KEYS.map((key) => [key, stats.int(key, { min: 0 })])) as unknown as PresetClanStats,
       memberRating: { step: triple(rating.object('step')), floor: triple(rating.object('floor')) },
       clans: preset.list('clans', readPresetClan),
     },
+  };
+}
+
+function readFillerMembers(entry: TuningReader, maxPerPeriod: number): PresetFillerMembers {
+  const activityMin = entry.int('activityMin', { min: 0, max: maxPerPeriod });
+  const activityMax = entry.int('activityMax', { min: activityMin, max: maxPerPeriod });
+  const callsigns = entry.stringList('callsigns');
+  const titles = entry.stringList('titles');
+  const icons = entry.stringList('icons');
+  const units = entry.stringList('units');
+  if (callsigns.length === 0 || titles.length === 0 || icons.length === 0 || units.length === 0) {
+    throw new TuningError('tuning file clans.jsonc: presetClans.fillerMembers callsigns, titles, icons, and units must be non-empty');
+  }
+  return {
+    activityMin,
+    activityMax,
+    uidBase: entry.int('uidBase', { min: 1 }),
+    uidStride: entry.int('uidStride', { min: 1 }),
+    callsigns,
+    titles,
+    icons,
+    units,
   };
 }
 
@@ -96,6 +139,7 @@ function readPresetClan(entry: TuningReader): PresetClan {
   if (type !== 'normal' && type !== 'battalion') throw new TuningError(`tuning file clans.jsonc: clan type must be normal or battalion (found "${type}")`);
   const members = entry.list('members', readPresetMember);
   if (members.length === 0) throw new TuningError(`tuning file clans.jsonc: preset clan ${entry.string('id')} needs at least one member (the first is its leader)`);
+  const rawTarget = entry.has('targetMemberCount') ? entry.int('targetMemberCount', { min: 1 }) : members.length;
   return {
     id: entry.string('id'),
     tag: entry.string('tag'),
@@ -107,6 +151,7 @@ function readPresetClan(entry: TuningReader): PresetClan {
     region: entry.string('region'),
     autoAccept: entry.bool('autoAccept'),
     createdAfterDays: entry.int('createdAfterDays', { min: 0 }),
+    targetMemberCount: Math.max(members.length, rawTarget),
     rating: triple(entry.object('rating')),
     members,
   };

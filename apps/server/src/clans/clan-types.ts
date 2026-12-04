@@ -171,6 +171,8 @@ export interface ClanRecord {
   changedByNick: string;
   changedTimeSec: number;
   regionLastUpdatedSec: number;
+  /** UTC day index (floor(unixSec / 86400)) when the current activity reward period started. */
+  lastRewardDay?: number;
   stats: ClanStats;
   members: ClanMemberRecord[];
   candidates: ClanCandidateRecord[];

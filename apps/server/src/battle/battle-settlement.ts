@@ -53,6 +53,8 @@ export interface BattleSettlementDeps {
   readonly streaks: BattleStreaks;
   readonly items: ItemCatalogue;
   readonly repair: RepairRules;
+  /** Optional hook receiving total base (unboosted) vehicle RP earned in the battle. */
+  readonly onBattleRpEarned?: ((baseVehicleRp: number, nowSec: number) => void) | undefined;
 }
 
 const REPAIR_MODE: Readonly<Record<ModeDifficulty, RepairMode>> = { arcade: 'Arcade', realistic: 'Historical', simulator: 'Simulation' };
@@ -87,12 +89,15 @@ export function settleBattle(profile: BlkBlock, report: BattleReport, session: B
     if (crew && vehicle.expTotal > 0) addEarnedSkillPoints(crew, vehicle.expTotal * crewExpMul);
   }
   const weaponRefillSl = refillOwnedEquipment(profile, deps.equipment);
-  const research = investBattleRp(profile, rewards.vehicles.map(vehicleRpOf), {
+  const vehicleRps = rewards.vehicles.map(vehicleRpOf);
+  const research = investBattleRp(profile, vehicleRps, {
     country: session.country,
     requiredClass: session.requiredClass,
     difficulty,
     nowUnixSec: log.timeSec,
   }, deps);
+  const baseVehicleRp = vehicleRps.reduce((sum, vehicle) => sum + Math.max(0, vehicle.noBonusExp), 0);
+  if (baseVehicleRp > 0) deps.onBattleRpEarned?.(baseVehicleRp, log.timeSec);
   recordBoosterUses(profile, boosters.uses, log);
   const wager = activeWager(profile, deps.items);
   const wagerOutcome = wager && wagerBattle(wager.wager, wager.state, {

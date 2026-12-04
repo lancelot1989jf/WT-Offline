@@ -31,6 +31,14 @@ const OPTIONAL_LOG_STRING_KEYS: ReadonlyArray<keyof Omit<ClanLogEntry, 'id' | 'e
 export function toClanInfoBlk(clan: ClanRecord, tuning: ClanTuning, nowSec = Math.floor(Date.now() / 1000)): BlkBlock {
   const todayDay = Math.floor(nowSec / 86400);
   const { maxPerPeriod, squadronRpPerFullPeriod, rewardPeriodDays, historyDepthDays } = tuning.activity;
+  // `clanInfoTable.nut:269` passes `nextRewardDayId` straight to `time.buildDateTimeStr`
+  // (`clanAverageActivityModal.nut:60-62`), which expects a Unix timestamp in seconds.
+  // `clan_get_clan_info` (`aces.exe` 0x1787130) returns the raw DataBlock, and Squirrel
+  // `sqDataBlock` (`0x460da35`) pushes `TYPE_INT64` as a 64-bit integer.
+  const anchorDay = clan.lastRewardDay ?? todayDay;
+  const candidateNextDay = anchorDay + rewardPeriodDays;
+  const nextRewardDay = candidateNextDay > todayDay ? candidateNextDay : todayDay + rewardPeriodDays;
+  const nextRewardSec = nextRewardDay * 86400;
   return {
     name: '',
     params: [
@@ -57,7 +65,7 @@ export function toClanInfoBlk(clan: ClanRecord, tuning: ClanTuning, nowSec = Mat
       int('rewardPeriodDays', rewardPeriodDays),
       bool('expRewardEnabled', true),
       int('historyDepth', historyDepthDays),
-      int('nextRewardDayId', todayDay + rewardPeriodDays),
+      int64('nextRewardDayId', BigInt(nextRewardSec)),
     ],
     blocks: [
       buildAstatBlock(clan, tuning),
@@ -215,7 +223,7 @@ function statParams(stats: ClanStats): BlkParam[] {
 function buildMemberActivityBlock(member: ClanMemberRecord, todayDay: number): BlkBlock {
   const periods = member.periods.length > 0
     ? member.periods
-    : [{ day: todayDay, activity: member.curActivity, exp: 20000 }];
+    : (member.curActivity > 0 ? [{ day: todayDay, activity: member.curActivity, exp: 0 }] : []);
 
   return {
     name: member.uid,
@@ -246,6 +254,10 @@ function str(name: string, value: string): BlkParam {
 
 function int(name: string, value: number): BlkParam {
   return { name, value: { type: 'int', value: Math.trunc(value) } };
+}
+
+function int64(name: string, value: bigint): BlkParam {
+  return { name, value: { type: 'int64', value } };
 }
 
 function bool(name: string, value: boolean): BlkParam {
