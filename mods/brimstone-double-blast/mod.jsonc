@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "wtoffline.brimstone-double-blast",
+  "name": {
+    "zh-CN": "硫磺石 · 电视锁定与双倍装药",
+    "en": "Brimstone TV Lock and Double Charge"
+  },
+  "version": "1.0.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "共用硫磺石弹药采用电视锁定与射后不管模式，原版弹头的游戏内装药量提高至两倍。",
+    "en": "Combines TV lock and fire-and-forget guidance with twice the original in-game explosive charge."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"],
+  "conflicts": ["wtoffline.brimstone-gbu53-he", "wtoffline.brimstone-tv"]
+}
