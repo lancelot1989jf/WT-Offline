@@ -114,9 +114,13 @@ void local_mp_report_backup_spawn(const char *unit_name, int32_t slot_id, const 
 {
     __declspec(align(16)) uint8_t blk[LMP_BLK_SIZE];
     uint8_t *gsd = g_game_save_data ? *g_game_save_data : NULL;
+    const char *slash;
 
     if (gsd == NULL || fn_hud_notify_script == NULL || unit_name == NULL)
         return;
+    slash = strrchr(unit_name, '/');
+    if (slash != NULL && slash[1] != '\0')
+        unit_name = slash + 1;
     memset(blk, 0, sizeof(blk));
     fn_blk_ctor(blk);
     fn_blk_set_str(blk, "unit", unit_name);

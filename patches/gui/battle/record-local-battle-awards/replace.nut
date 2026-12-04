@@ -172,20 +172,23 @@ function wtoOnLocalMpNuclearStrike(_ev) {
 function wtoOnLocalMpBackupSpawn(ev) {
   let { ndbTryRead, ndbWrite } = require("nestdb")
   let battle = ndbTryRead(["wto", "activeBattle"])
-  if (battle?.backups == null || (ev?.unit ?? "") == "" || (ev?.backup ?? "") == "")
+  // Native UnitInfo::name prefixes ground/naval units (e.g. "tankModels/cn_type_59"); keep the bare unit id.
+  let parts = (ev?.unit ?? "").split("/")
+  let unit = parts.len() > 0 ? parts.top() : ""
+  if (battle?.backups == null || unit == "" || (ev?.backup ?? "") == "")
     return
   let slot = ev?.slot ?? -1
   let spawns = ndbTryRead(["wto", "battleLog", "spares"]) ?? []
   if (slot < 0 || spawns.findvalue(@(spawn) spawn.slot == slot) != null)
     return
-  wtoAppendBattleLog("spares", { slot, unit = ev.unit, backup = ev.backup })
+  wtoAppendBattleLog("spares", { slot, unit, backup = ev.backup })
 
   let { DAILY_FREE_SPARE_UID } = require("%scripts/respawn/respawnDailyFreeSpare.nut")
   if (ev.backup == DAILY_FREE_SPARE_UID) {
     let path = ["wto", "battleLog", "dailyBackupsUsed"]
     ndbWrite(path, (ndbTryRead(path) ?? 0) + 1)
     let { matchingApiFunc } = require("%scripts/matching/api.nut")
-    matchingApiFunc("wto_battle.daily_spare", @(_response) null, { sessionId = battle.sessionId, slot, unit = ev.unit })
+    matchingApiFunc("wto_battle.daily_spare", @(_response) null, { sessionId = battle.sessionId, slot, unit })
   }
   else if (ev.backup != "vehicle") {
     let { markUsedItemCount } = require("%scripts/items/usedItemsInBattle.nut")

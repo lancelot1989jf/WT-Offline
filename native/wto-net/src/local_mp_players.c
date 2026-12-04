@@ -244,7 +244,8 @@ static uint8_t __fastcall hook_is_slot_ready_at_host(int32_t slot_id, const char
     mplayer = g_local_mp_mplayer ? *g_local_mp_mplayer : NULL;
     if (mplayer == NULL)
         return 1;
-    return (*(uint32_t *)(mplayer + LMP_MP_OFF_BROKEN_SLOTS_MASK) & (1u << (uint32_t)slot_id)) == 0 ? 1 : 0;
+    /* Allow broken slots whose backup has not been used yet; isCrewAvailableInSession enforces backup eligibility. */
+    return (*(uint32_t *)(mplayer + LMP_MP_OFF_USED_SPARES_MASK) & (1u << (uint32_t)slot_id)) == 0 ? 1 : 0;
 }
 
 int install_local_mp_player_hooks(void)

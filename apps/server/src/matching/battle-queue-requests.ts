@@ -12,7 +12,7 @@ import { economyDifficulty, type BattleEconomy } from '../battle/battle-economy.
 import type { BattleMatchmaker } from '../battle/battle-matchmaker.ts';
 import { maxModeMrank, unitClassOfExpClass, unitClassOfTypeCode, type CraftRankEntry } from '../battle/battle-ranks.ts';
 import type { BattleSession, BattleSessionStore } from '../battle/battle-session-store.ts';
-import { DAILY_BACKUP, recordDailyBackupSpawn } from '../battle/battle-spares.ts';
+import { DAILY_BACKUP, normalizeBackupUnitName, recordDailyBackupSpawn } from '../battle/battle-spares.ts';
 import type { GameModes, OfferedGameMode } from '../game-modes/game-modes.ts';
 import { crewSlotVehicleOfCountry, crewVehiclesOfCountry } from '../profile/profile-crews.ts';
 import { dailySparesLeft } from '../profile/profile-daily-spares.ts';
@@ -50,8 +50,9 @@ export function battleQueueRequests(deps: BattleQueueDependencies): Array<[strin
         return { error: 'BAD_PARAMS' };
       }
       const battle = deps.sessions.findForUser(sessionId, userId);
-      if (!battle || battle.settled || battle.spareSlots?.get(slot) !== unit) return { error: 'BAD_PARAMS' };
-      deps.profiles.updateWhen(userId, (profile) => recordDailyBackupSpawn(profile, battle, { slot, unit, backup: DAILY_BACKUP }));
+      const normalizedUnit = normalizeBackupUnitName(unit);
+      if (!battle || battle.settled || battle.spareSlots?.get(slot) !== normalizedUnit) return { error: 'BAD_PARAMS' };
+      deps.profiles.updateWhen(userId, (profile) => recordDailyBackupSpawn(profile, battle, { slot, unit: normalizedUnit, backup: DAILY_BACKUP }));
       return {};
     }],
   ];
