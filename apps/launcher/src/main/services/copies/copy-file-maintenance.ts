@@ -7,6 +7,7 @@ import type { Copies, GameFolderInspection, InstallRecord } from '@shared/schema
 import type { MaintenanceProgress } from '@shared/schemas/maintenance.ts';
 import { inspectGameFolder } from '../game-folder/inspect-game-folder.ts';
 import { sameVolume } from '../game-folder/inspect-target-folder.ts';
+import { readClientMarker, writeClientMarker } from '../install/client-marker.ts';
 import { copyPlannedFiles, isInSkippedSourceFolder, planCopy, type CopyPlan } from '../install/copy-game.ts';
 import {
   fileHash,
@@ -69,7 +70,7 @@ export async function updateFromSource(record: InstallRecord, root: string, sign
   signal.throwIfAborted();
   const check = await checkPatches(game.path, record.dataPath);
   signal.throwIfAborted();
-  return changeCopyFiles(root, async (incoming) => {
+  const updated = await changeCopyFiles(root, async (incoming) => {
     report('copying', 0, copy.totalBytes);
     let lastReport = 0;
     await copyPlannedFiles(game.path, incoming, copy, signal, ({ doneBytes }) => {
@@ -104,6 +105,13 @@ export async function updateFromSource(record: InstallRecord, root: string, sign
     lastCheckedAt: new Date().toISOString(), sourceFiles: inventory,
     ...(preserveHardlinks ? { hardlinkedFiles } : linked.length ? { hardlinkedFiles: [] } : {}),
   })));
+  if (!preserveHardlinks && linked.length > 0) {
+    const marker = await readClientMarker(root);
+    if (marker?.origin === 'hardlink' || (marker === null && record.method === 'copy')) {
+      await writeClientMarker(root, 'copy');
+    }
+  }
+  return updated;
 }
 
 interface UpdateFilePlan {
@@ -188,7 +196,7 @@ export async function compactCopy(record: InstallRecord, root: string, signal: A
   const total = candidates.reduce((bytes, file) => bytes + file.bytes, 0);
   const dataPath = await canonicalCopyPath(record.dataPath);
   const linked = new Map((record.hardlinkedFiles ?? []).map((path) => [key(path), path]));
-  return changeCopyFiles(root, async (incoming) => {
+  const updated = await changeCopyFiles(root, async (incoming) => {
     const replacements: string[] = [];
     const unchanged = new Map<string, BigIntStats>();
     let checked = 0;
@@ -225,6 +233,8 @@ export async function compactCopy(record: InstallRecord, root: string, signal: A
     report('applying', total, total);
     return { replace: replacements, remove: [] };
   }, () => updateCopyRecord(record.id, (latest) => ({ ...latest, hardlinkedFiles: [...linked.values()] })));
+  await writeClientMarker(root, 'hardlink');
+  return updated;
 }
 
 async function canShareVolume(sourcePath: string, root: string): Promise<boolean> {

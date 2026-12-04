@@ -1,19 +1,21 @@
-import type { BigIntStats } from 'node:fs';
 import { access, mkdir } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, relative } from 'node:path';
 import { app } from 'electron';
-import { isHardlinkableResource, isInSteamLibrary } from '@wto/patcher';
+import { isInSteamLibrary } from '@wto/patcher';
 import { AppError } from '@shared/errors.ts';
-import type { DataFolderProblem, InstallProgress, InstallRecord, InstallRequest, PatchCheck } from '@shared/schemas/install.ts';
+import type { ClientOrigin, InstallProgress, InstallRecord, InstallRequest, PatchCheck } from '@shared/schemas/install.ts';
 import { inspectGameFolder } from '../game-folder/inspect-game-folder.ts';
 import { freeBytes, inspectTargetFolder, sameVolume } from '../game-folder/inspect-target-folder.ts';
-import { copyPlannedFiles, planCopy, removeInterruptedCopy, type CopyPlan } from './copy-game.ts';
-import { requireUnredirectedData } from './data-location.ts';
+import { readClientMarker, writeClientMarker } from './client-marker.ts';
+import { copyPlannedFiles, planCopy, removeInterruptedCopy } from './copy-game.ts';
+import { dataFolderProblem, requireUnredirectedData } from './data-location.ts';
 import { discardDecalCache, importDecalCache } from './decals.ts';
-import { statHardlinkResource } from './hardlink-files.ts';
+import { prepareHardlinks } from './hardlink-files.ts';
 import { canonicalCopyPath, copyPathContains, requireAvailableCopy, writeInstallRecord } from './install-record.ts';
 import { checkPatches } from './patch-check.ts';
-import { backUpStockFiles, installStockSource, refreshStockBackup, refreshStockBackupFrom, requireStockBackupLocation, STOCK_BACKUP_FOLDER } from './stock-backup.ts';
+import { backUpStockFiles, installStockSource, refreshStockBackup, refreshStockBackupFrom, requireStockBackupLocation } from './stock-backup.ts';
+
+export { dataFolderProblem } from './data-location.ts';
 
 /**
  * Install the offline version: check the patches against the player's game,
@@ -101,6 +103,16 @@ async function install(request: InstallRequest, signal: AbortSignal, report: (pr
         ? await refreshStockBackup(copyPath)
         : await backUpStockFiles(copyPath);
 
+    // Record launcher-created client origin on disk; never overwrite or fabricate a marker for existing folders.
+    let detectedOrigin: ClientOrigin | undefined;
+    if (request.method === 'copy') {
+      await writeClientMarker(copyPath, useHardLinks ? 'hardlink' : 'copy');
+    } else if (request.method === 'in-place') {
+      await writeClientMarker(copyPath, 'in-place');
+    } else {
+      detectedOrigin = (await readClientMarker(copyPath))?.origin;
+    }
+
     report({ phase: 'recording', doneBytes: 0, totalBytes: 0, doneFiles: 0, totalFiles: 0 });
     const record: InstallRecord = {
       id: request.id,
@@ -116,6 +128,7 @@ async function install(request: InstallRequest, signal: AbortSignal, report: (pr
       installedAt: new Date().toISOString(),
       lastCheckedAt: new Date().toISOString(),
       ...(decalCacheId ? { decalCacheId } : {}),
+      ...(detectedOrigin ? { detectedOrigin } : {}),
       ...copied,
     };
     await writeInstallRecord(record);
@@ -174,28 +187,6 @@ async function inspectInstallation(request: InstallRequest) {
   }
   await Promise.all([requireStockBackupLocation(copyPath), requireUnredirectedData(dataPath)]);
   return { version: game.version, requestedCopyPath, copyPath, dataPath, sourcePath, externalStockPath, target, useHardLinks, copyInSteam, dataInSteam };
-}
-
-/**
- * Validate where the offline data folder sits relative to the client and stock folders.
- * A subfolder inside the client (outside wtoffline/) is allowed, while setting dataPath to the
- * client folder itself or an ancestor of it would mix game files into the data root.
- */
-export function dataFolderProblem(
-  dataPath: string,
-  copyPath: string | null,
-  sourcePath: string | null,
-  externalStockPath: string | null,
-): DataFolderProblem | null {
-  if (copyPath && (copyPathContains(dataPath, copyPath) ||
-      copyPathContains(join(copyPath, dirname(STOCK_BACKUP_FOLDER)), dataPath))) {
-    return 'overlaps_client';
-  }
-  if ((sourcePath && copyPathContains(sourcePath, dataPath)) ||
-      (externalStockPath && copyPathContains(externalStockPath, dataPath))) {
-    return 'overlaps_stock';
-  }
-  return null;
 }
 
 async function resolveExternalStockSource(stockSourcePath: string, expectedVersion: string | null) {
@@ -263,29 +254,6 @@ async function copyGame(
     console.error('[install] copying failed:', error);
     throw new AppError('copy_failed');
   }
-}
-
-async function prepareHardlinks(
-  source: string,
-  plan: CopyPlan,
-  signal: AbortSignal,
-  report: (progress: InstallProgress) => void,
-): Promise<ReadonlyMap<string, BigIntStats>> {
-  const candidates = plan.files.filter((file) => isHardlinkableResource(file.relativePath, file.bytes));
-  const totalBytes = candidates.reduce((total, file) => total + file.bytes, 0);
-  const links = new Map<string, BigIntStats>();
-  let doneBytes = 0;
-  let doneFiles = 0;
-  report({ phase: 'verifying', doneBytes, totalBytes, doneFiles, totalFiles: candidates.length });
-  for (const file of candidates) {
-    const verified = await statHardlinkResource(join(source, file.relativePath), file.bytes, signal);
-    if (verified) links.set(file.relativePath, verified);
-    doneBytes += file.bytes;
-    doneFiles += 1;
-    report({ phase: 'verifying', doneBytes, totalBytes, doneFiles, totalFiles: candidates.length });
-  }
-  if (!links.size) throw new AppError('hardlink_no_match');
-  return links;
 }
 
 async function requireGameFolder(path: string) {

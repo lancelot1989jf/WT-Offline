@@ -4,7 +4,10 @@ import type { MaintenanceProgress, MaintenanceRequest } from '@shared/schemas/ma
 import { AppIpcError, ipcInvoke, ipcOn } from '../../ipc.ts';
 
 export type MaintenanceOperation = MaintenanceRequest['operation'];
-export type MaintenanceOptions = Pick<IpcInput<'copies:maintain'>, 'deleteFiles' | 'deleteData' | 'steamLocations' | 'sourcePath'>;
+export type MaintenanceOptions = Pick<
+  IpcInput<'copies:maintain'>,
+  'deleteFiles' | 'restoreStock' | 'deleteData' | 'steamLocations' | 'sourcePath'
+>;
 
 export interface MaintenanceOutcome {
   readonly copyId: string;

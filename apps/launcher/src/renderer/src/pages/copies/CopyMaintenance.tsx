@@ -65,6 +65,7 @@ export function CopyMaintenance({ record, maintenance, onError }: CopyMaintenanc
         options={removal}
         onOptionsChange={setRemoval}
         onRemove={(options) => run('delete', options)}
+        onOpenFolder={() => { ipcInvoke('app:openFolder', { path: record.copyPath }).catch(onError); }}
       />
       {active && <MaintenanceStatus progress={active} onCancel={maintenance.cancel} />}
       {result && <p className="small" role="status">{t(`copies.maintenance.result.${result}`)}</p>}

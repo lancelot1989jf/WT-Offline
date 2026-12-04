@@ -70,6 +70,7 @@ export function CopyMaintenanceActions({ record, info, busy, onRun, onChooseSour
 
 export interface CopyRemovalOptions {
   readonly deleteFiles: boolean;
+  readonly restoreStock: boolean;
   readonly deleteData: boolean;
 }
 
@@ -77,24 +78,44 @@ interface CopyRemovalProps extends CopyMaintenanceControlsProps {
   readonly options: CopyRemovalOptions | null;
   readonly onOptionsChange: (options: CopyRemovalOptions | null) => void;
   readonly onRemove: (options: CopyRemovalOptions) => void;
+  readonly onOpenFolder: () => void;
 }
 
-export function CopyRemoval({ record, info, busy, options, onOptionsChange, onRemove }: CopyRemovalProps) {
+function clientOriginNoteKey(info: MaintenanceInfo): string {
+  if (info.clientOrigin === 'copy') return 'copies.maintenance.originCopy';
+  if (info.clientOrigin === 'hardlink') return 'copies.maintenance.originHardlink';
+  if (info.clientOrigin === 'in-place') return 'copies.maintenance.originInPlace';
+  return info.hasHardlinkedResources
+    ? 'copies.maintenance.originUnknownHardlinked'
+    : 'copies.maintenance.originUnknown';
+}
+
+export function CopyRemoval({ record, info, busy, options, onOptionsChange, onRemove, onOpenFolder }: CopyRemovalProps) {
   const { t } = useTranslation();
   const steam = info?.steamLocations;
   const copyInSteam = steam?.copyInSteam === true;
   const dataInSteam = steam?.dataInSteam === true;
-  const canDeleteFiles = info !== null && record.method === 'copy' && !copyInSteam;
+  const canDeleteFiles = info?.canDeleteFiles === true;
+  const isHardlinkCopy = info?.clientOrigin === 'hardlink';
+  const canRestoreAndRemove = info !== null && !canDeleteFiles && info.canRestoreAndRemove;
   const canDeleteData = info !== null && !copyInSteam && !dataInSteam;
   const willDeleteFiles = canDeleteFiles && options?.deleteFiles === true;
+  const willRestoreStock = canRestoreAndRemove && options?.restoreStock === true;
   const willDeleteData = canDeleteData && options?.deleteData === true;
-  const willDeleteAny = willDeleteFiles || willDeleteData;
-  const action = t(willDeleteAny ? 'copies.maintenance.confirmDelete' : 'copies.maintenance.confirmRemove');
+  const action = t(
+    willDeleteFiles || willDeleteData
+      ? 'copies.maintenance.confirmDelete'
+      : willRestoreStock
+        ? 'copies.maintenance.confirmRestore'
+        : 'copies.maintenance.confirmRemove',
+  );
   const rowHint = copyInSteam
     ? t('copies.maintenance.removeSteamHint')
-    : record.method === 'copy'
+    : canDeleteFiles
       ? t('copies.maintenance.removeCopyHint')
-      : t('copies.maintenance.removeUnlinkHint');
+      : canRestoreAndRemove
+        ? t('copies.maintenance.removeRestoreHint')
+        : t('copies.maintenance.removeUnlinkHint');
   const confirmNotice = copyInSteam
     ? t('copies.maintenance.removeSteamNotice', { path: steam?.copyPath ?? record.copyPath })
     : canDeleteFiles
@@ -105,24 +126,38 @@ export function CopyRemoval({ record, info, busy, options, onOptionsChange, onRe
     <>
       <Row label={t('copies.maintenance.remove')} hint={rowHint}>
         <button type="button" className="button" disabled={busy}
-          onClick={() => onOptionsChange({ deleteFiles: false, deleteData: false })}>
+          onClick={() => onOptionsChange({ deleteFiles: false, restoreStock: false, deleteData: false })}>
           {t('copies.maintenance.removeAction')}
         </button>
       </Row>
       {options && (
         <section className="maintenance-confirm" role="group" aria-label={action}>
           <p>{confirmNotice}</p>
+          {info && <p className="small">{t(clientOriginNoteKey(info))}</p>}
           {canDeleteFiles && (
-            <label className="check">
-              <input type="checkbox" checked={options.deleteFiles} disabled={busy}
-                onChange={(event) => onOptionsChange({ ...options, deleteFiles: event.target.checked })} />
-              {t('copies.maintenance.deleteFiles', { path: record.copyPath })}
-            </label>
+            <>
+              <label className="check">
+                <input type="checkbox" checked={options.deleteFiles} disabled={busy}
+                  onChange={(event) => onOptionsChange({ ...options, deleteFiles: event.target.checked, restoreStock: false })} />
+                {t('copies.maintenance.deleteFiles', { path: record.copyPath })}
+              </label>
+              {isHardlinkCopy && <p className="small">{t('copies.maintenance.deleteHardlinkHint')}</p>}
+            </>
           )}
           {willDeleteFiles && (
             <Notice tone="warning">
-              <p>{t('copies.maintenance.deleteFilesWarning', { path: record.copyPath })}</p>
+              <p>{t(isHardlinkCopy ? 'copies.maintenance.deleteHardlinkWarning' : 'copies.maintenance.deleteFilesWarning', { path: record.copyPath })}</p>
             </Notice>
+          )}
+          {canRestoreAndRemove && (
+            <>
+              <label className="check">
+                <input type="checkbox" checked={options.restoreStock} disabled={busy}
+                  onChange={(event) => onOptionsChange({ ...options, restoreStock: event.target.checked, deleteFiles: false })} />
+                {t('copies.maintenance.restoreStock')}
+              </label>
+              <p className="small">{t('copies.maintenance.restoreStockHint')}</p>
+            </>
           )}
           {canDeleteData && (
             <label className="check">
@@ -132,9 +167,14 @@ export function CopyRemoval({ record, info, busy, options, onOptionsChange, onRe
             </label>
           )}
           <div className="copy-list-actions">
+            {!canDeleteFiles && (
+              <button type="button" className="button" disabled={busy || record.folderMissing === true} onClick={onOpenFolder}>
+                {t('copies.maintenance.openFolder')}
+              </button>
+            )}
             <button type="button" className="button" disabled={busy} onClick={() => onOptionsChange(null)}>{t('wizard.cancel')}</button>
             <button type="button" className="button button-primary" disabled={busy}
-              onClick={() => onRemove({ deleteFiles: willDeleteFiles, deleteData: willDeleteData })}>
+              onClick={() => onRemove({ deleteFiles: willDeleteFiles, restoreStock: willRestoreStock, deleteData: willDeleteData })}>
               {action}
             </button>
           </div>

@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import { CopyIdSchema } from './install.ts';
+import { ClientOriginSchema, CopyIdSchema } from './install.ts';
 
 export const MaintenanceOperationSchema = z.enum(['check', 'repair', 'update', 'compact', 'delete', 'confirm-steam', 'set-source']);
 export const MaintenanceRequestSchema = z.object({
   id: CopyIdSchema,
   operation: MaintenanceOperationSchema,
   deleteFiles: z.boolean().default(false),
+  restoreStock: z.boolean().default(false),
   deleteData: z.boolean().default(false),
   sourcePath: z.string().min(1).optional(),
   steamLocations: z.object({
@@ -25,6 +26,10 @@ export const MaintenanceInfoSchema = z.object({
     copyInSteam: z.boolean(),
     dataInSteam: z.boolean(),
   }).nullable(),
+  clientOrigin: ClientOriginSchema.nullable(),
+  hasHardlinkedResources: z.boolean(),
+  canDeleteFiles: z.boolean(),
+  canRestoreAndRemove: z.boolean(),
 });
 export const MaintenanceProgressSchema = z.object({
   id: CopyIdSchema,
