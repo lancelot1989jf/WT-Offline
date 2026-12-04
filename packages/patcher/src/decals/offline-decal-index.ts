@@ -58,17 +58,35 @@ export interface OfflineDecalIndex {
   readonly decals: number;
 }
 
+export interface MergedDecalIndex {
+  readonly index: BlkBlock;
+  readonly content: Uint8Array;
+  /** Total decals backed by locally cached .ddsx textures (stock + extra). */
+  readonly cachedDecals: number;
+  /** Stock config/decals.blk entries resolved from cached .ddsx textures. */
+  readonly cachedStockDecals: number;
+  /** Extra entries outside config/decals.blk kept because their .ddsx textures are cached. */
+  readonly cachedExtraDecals: number;
+  /** Stock config/decals.blk entries that fell back to built-in placeholder textures. */
+  readonly placeholderDecals: number;
+}
+
+const SQUARE_PARAMS = textureParams(SQUARE_PLACEHOLDER);
+const WIDE_PARAMS = textureParams(WIDE_PLACEHOLDER);
+
+export function placeholderDecalBlock(decal: BlkBlock): BlkBlock {
+  return {
+    name: decal.name,
+    params: aspectRatio(decal) >= WIDE_ASPECT_RATIO ? WIDE_PARAMS : SQUARE_PARAMS,
+    blocks: [],
+  };
+}
+
 export function offlineDecalIndex(decalsConfig: BlkBlock): OfflineDecalIndex {
-  const square = textureParams(SQUARE_PLACEHOLDER);
-  const wide = textureParams(WIDE_PLACEHOLDER);
   const index: BlkBlock = {
     name: '',
     params: [],
-    blocks: decalsConfig.blocks.map((decal) => ({
-      name: decal.name,
-      params: aspectRatio(decal) >= WIDE_ASPECT_RATIO ? wide : square,
-      blocks: [],
-    })),
+    blocks: decalsConfig.blocks.map(placeholderDecalBlock),
   };
   return {
     files: [
@@ -76,6 +94,64 @@ export function offlineDecalIndex(decalsConfig: BlkBlock): OfflineDecalIndex {
       { path: DECALS_INDEX_PATH, content: encodeBlk(index) },
     ],
     decals: index.blocks.length,
+  };
+}
+
+/**
+ * Merge a filtered player downloadable_decals.blk (containing only decals with locally cached
+ * .ddsx textures) with stock config/decals.blk:
+ * - Every stock decal present in cachedPlayerDecals keeps its real entry.
+ * - Every stock decal missing from cachedPlayerDecals falls back to a built-in placeholder
+ *   texture (star/panther) so it never fails to load offline.
+ * - Extra decals outside config/decals.blk that survived cache filtering are appended.
+ */
+export function mergePlayerDecalIndex(
+  decalsConfig: BlkBlock,
+  cachedPlayerDecals: BlkBlock,
+): MergedDecalIndex {
+  const cachedByName = new Map<string, BlkBlock>();
+  for (const block of cachedPlayerDecals.blocks) {
+    cachedByName.set(block.name, block);
+  }
+
+  const stockNames = new Set<string>();
+  const blocks: BlkBlock[] = [];
+  let cachedStockDecals = 0;
+  let placeholderDecals = 0;
+
+  for (const decal of decalsConfig.blocks) {
+    stockNames.add(decal.name);
+    const cached = cachedByName.get(decal.name);
+    if (cached !== undefined) {
+      blocks.push(cached);
+      cachedStockDecals += 1;
+    } else {
+      blocks.push(placeholderDecalBlock(decal));
+      placeholderDecals += 1;
+    }
+  }
+
+  const emittedExtra = new Set<string>();
+  let cachedExtraDecals = 0;
+  for (const block of cachedPlayerDecals.blocks) {
+    if (stockNames.has(block.name) || emittedExtra.has(block.name)) continue;
+    emittedExtra.add(block.name);
+    blocks.push(block);
+    cachedExtraDecals += 1;
+  }
+
+  const index: BlkBlock = {
+    name: '',
+    params: cachedPlayerDecals.params,
+    blocks,
+  };
+  return {
+    index,
+    content: encodeBlk(index),
+    cachedDecals: cachedStockDecals + cachedExtraDecals,
+    cachedStockDecals,
+    cachedExtraDecals,
+    placeholderDecals,
   };
 }
 

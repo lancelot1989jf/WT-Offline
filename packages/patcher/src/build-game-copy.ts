@@ -61,6 +61,10 @@ export interface GameCopyInputs {
   readonly placeholderDecals: boolean;
   /** Real dldata/downloadable_decals.blk and downloadable_skins.blk extracted from the player's cache. */
   readonly decalIndexFiles?: readonly AddedFile[];
+  /** Optional player decal cache folder used to filter cached .ddsx textures when embedding indexes. */
+  readonly decalCache?: string;
+  /** Optional pre-scanned set of cached .ddsx relative paths ("<first2>/<rest>.ddsx", lowercased). */
+  readonly cachedDdsx?: ReadonlySet<string>;
   /** Whether wto_ws.dll writes win64/wto_ws.log; defaults to true. */
   readonly hookLogging?: boolean;
   /** Ordered list of enabled additive mods to overlay onto this build. */
@@ -191,6 +195,8 @@ function buildCorePacks(
   const { pack: coreCharPack, ...charReport } = rebuildCharPack(inputs.stock.charPack, endpoint, {
     placeholderDecals: inputs.placeholderDecals,
     ...(inputs.decalIndexFiles ? { decalIndexFiles: inputs.decalIndexFiles } : {}),
+    ...(inputs.decalCache ? { decalCache: inputs.decalCache } : {}),
+    ...(inputs.cachedDdsx ? { cachedDdsx: inputs.cachedDdsx } : {}),
     localRegistration,
   });
   const charOverlay = applyModPackOverlays(coreCharPack, 'char.vromfs.bin', enabledMods);
