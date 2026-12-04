@@ -21,6 +21,10 @@ export function CopyMaintenance({ record, maintenance, onError }: CopyMaintenanc
   const [removal, setRemoval] = useState<CopyRemovalOptions | null>(null);
 
   useEffect(() => {
+    setRemoval(null);
+  }, [record.id]);
+
+  useEffect(() => {
     let mounted = true;
     setInfo(null);
     ipcInvoke('copies:maintenanceInfo', { id: record.id }).then((value) => {
@@ -60,7 +64,7 @@ export function CopyMaintenance({ record, maintenance, onError }: CopyMaintenanc
         busy={busy}
         options={removal}
         onOptionsChange={setRemoval}
-        onRemove={(deleteData) => run('delete', { deleteData })}
+        onRemove={(options) => run('delete', options)}
       />
       {active && <MaintenanceStatus progress={active} onCancel={maintenance.cancel} />}
       {result && <p className="small" role="status">{t(`copies.maintenance.result.${result}`)}</p>}

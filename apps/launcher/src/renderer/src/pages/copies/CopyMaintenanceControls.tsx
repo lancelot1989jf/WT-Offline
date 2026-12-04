@@ -69,44 +69,72 @@ export function CopyMaintenanceActions({ record, info, busy, onRun, onChooseSour
 }
 
 export interface CopyRemovalOptions {
+  readonly deleteFiles: boolean;
   readonly deleteData: boolean;
 }
 
 interface CopyRemovalProps extends CopyMaintenanceControlsProps {
   readonly options: CopyRemovalOptions | null;
   readonly onOptionsChange: (options: CopyRemovalOptions | null) => void;
-  readonly onRemove: (deleteData: boolean) => void;
+  readonly onRemove: (options: CopyRemovalOptions) => void;
 }
 
 export function CopyRemoval({ record, info, busy, options, onOptionsChange, onRemove }: CopyRemovalProps) {
   const { t } = useTranslation();
   const steam = info?.steamLocations;
-  const unlinkOnly = steam?.copyInSteam === true;
-  const canDeleteData = !unlinkOnly && !steam?.dataInSteam;
-  const action = t(unlinkOnly ? 'copies.maintenance.unlink' : 'copies.maintenance.confirm');
+  const copyInSteam = steam?.copyInSteam === true;
+  const dataInSteam = steam?.dataInSteam === true;
+  const canDeleteFiles = info !== null && record.method === 'copy' && !copyInSteam;
+  const canDeleteData = info !== null && !copyInSteam && !dataInSteam;
+  const willDeleteFiles = canDeleteFiles && options?.deleteFiles === true;
+  const willDeleteData = canDeleteData && options?.deleteData === true;
+  const willDeleteAny = willDeleteFiles || willDeleteData;
+  const action = t(willDeleteAny ? 'copies.maintenance.confirmDelete' : 'copies.maintenance.confirmRemove');
+  const rowHint = copyInSteam
+    ? t('copies.maintenance.removeSteamHint')
+    : record.method === 'copy'
+      ? t('copies.maintenance.removeCopyHint')
+      : t('copies.maintenance.removeUnlinkHint');
+  const confirmNotice = copyInSteam
+    ? t('copies.maintenance.removeSteamNotice', { path: steam?.copyPath ?? record.copyPath })
+    : canDeleteFiles
+      ? t('copies.maintenance.removeCopyNotice', { path: record.copyPath })
+      : t('copies.maintenance.removeListOnlyNotice', { path: record.copyPath });
 
   return (
     <>
-      <Row label={t(unlinkOnly ? 'copies.maintenance.unlink' : 'copies.maintenance.delete')}
-        hint={t(unlinkOnly ? 'copies.maintenance.unlinkHint' : 'copies.maintenance.deleteHint')}>
-        <button type="button" className="button" disabled={busy || !info}
-          onClick={() => onOptionsChange({ deleteData: false })}>
-          {t(unlinkOnly ? 'copies.maintenance.unlinkAction' : 'copies.maintenance.deleteAction')}
+      <Row label={t('copies.maintenance.remove')} hint={rowHint}>
+        <button type="button" className="button" disabled={busy}
+          onClick={() => onOptionsChange({ deleteFiles: false, deleteData: false })}>
+          {t('copies.maintenance.removeAction')}
         </button>
       </Row>
       {options && (
         <section className="maintenance-confirm" role="group" aria-label={action}>
-          <p>{t(unlinkOnly ? 'copies.maintenance.unlinkLocation' : 'copies.maintenance.deleteLocation', { path: steam?.copyPath ?? record.copyPath })}</p>
+          <p>{confirmNotice}</p>
+          {canDeleteFiles && (
+            <label className="check">
+              <input type="checkbox" checked={options.deleteFiles} disabled={busy}
+                onChange={(event) => onOptionsChange({ ...options, deleteFiles: event.target.checked })} />
+              {t('copies.maintenance.deleteFiles', { path: record.copyPath })}
+            </label>
+          )}
+          {willDeleteFiles && (
+            <Notice tone="warning">
+              <p>{t('copies.maintenance.deleteFilesWarning', { path: record.copyPath })}</p>
+            </Notice>
+          )}
           {canDeleteData && (
             <label className="check">
               <input type="checkbox" checked={options.deleteData} disabled={busy}
-                onChange={(event) => onOptionsChange({ deleteData: event.target.checked })} />
+                onChange={(event) => onOptionsChange({ ...options, deleteData: event.target.checked })} />
               {t('copies.maintenance.deleteData', { path: record.dataPath })}
             </label>
           )}
           <div className="copy-list-actions">
             <button type="button" className="button" disabled={busy} onClick={() => onOptionsChange(null)}>{t('wizard.cancel')}</button>
-            <button type="button" className="button button-primary" disabled={busy} onClick={() => onRemove(canDeleteData && options.deleteData)}>
+            <button type="button" className="button button-primary" disabled={busy}
+              onClick={() => onRemove({ deleteFiles: willDeleteFiles, deleteData: willDeleteData })}>
               {action}
             </button>
           </div>

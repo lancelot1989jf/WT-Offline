@@ -5,6 +5,7 @@ export const MaintenanceOperationSchema = z.enum(['check', 'repair', 'update', '
 export const MaintenanceRequestSchema = z.object({
   id: CopyIdSchema,
   operation: MaintenanceOperationSchema,
+  deleteFiles: z.boolean().default(false),
   deleteData: z.boolean().default(false),
   sourcePath: z.string().min(1).optional(),
   steamLocations: z.object({
