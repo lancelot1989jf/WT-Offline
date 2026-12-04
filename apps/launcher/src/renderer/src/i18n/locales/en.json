@@ -158,7 +158,8 @@
     "copy": "Copy installation (recommended)",
     "copyBody": "Copies the game to a new folder. Requires about {{size}} of free space.",
     "spaceSaving": "Space-saving copy",
-    "spaceSavingBody": "Shares read-only resource archives on the same volume. Estimated space required is {{size}}. An in-place update to the source client can change shared files in this client.",
+    "spaceSavingBody": "Resource packs are shared with the online client via same-volume hard links, requiring only about {{size}} of additional copying. Windows Explorer Properties counts shared files toward both folders, but only the newly copied files use extra disk space. An in-place update to the online client can change shared files.",
+    "spaceSavingBreakdown": "Estimated copy: about {{copy}} · Shared via hard links: about {{shared}} (no extra disk space)",
     "spaceSavingPending": "Calculating how much space can be saved.",
     "spaceSavingUnavailable": "This installation has no read-only resource archives eligible for space-saving copying.",
     "sameVolumeRequired": "Select a destination on the same volume as the original installation.",
@@ -214,6 +215,8 @@
       "recording": "Finishing installation"
     },
     "copied": "Copied {{done}} / {{total}} · {{doneFiles}} / {{totalFiles}} files",
+    "copiedActual": "Copied to disk: {{copied}} / {{copyTotal}} ({{copiedFiles}} / {{copyTotalFiles}} files)",
+    "linkedShared": "Shared via hard links (no extra space): {{linked}} / {{linkTotal}} ({{linkedFiles}} / {{linkTotalFiles}} resource packs)",
     "verified": "Verified {{done}} / {{total}} · {{doneFiles}} / {{totalFiles}} files",
     "prepared": "Prepared {{done}} / {{total}} · {{doneFiles}} / {{totalFiles}} files",
     "cancelHint": "Can be cancelled at any time; copied files will be deleted",

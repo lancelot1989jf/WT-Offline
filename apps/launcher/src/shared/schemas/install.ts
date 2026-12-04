@@ -143,6 +143,18 @@ export const InstallProgressSchema = z.object({
   totalBytes: z.number(),
   doneFiles: z.number(),
   totalFiles: z.number(),
+  /** Actual bytes written to disk during copying (excludes hard-linked files). */
+  copiedBytes: z.number().nonnegative().optional(),
+  /** Total bytes planned to be written to disk during copying (excludes hard-linked files). */
+  copyTotalBytes: z.number().nonnegative().optional(),
+  /** Bytes shared via hard links so far (occupies no extra disk space). */
+  linkedBytes: z.number().nonnegative().optional(),
+  /** Total bytes planned to be shared via hard links. */
+  linkTotalBytes: z.number().nonnegative().optional(),
+  /** Number of hard-linked files created so far. */
+  linkedFiles: z.number().nonnegative().optional(),
+  /** Total number of files planned to be shared via hard links. */
+  linkTotalFiles: z.number().nonnegative().optional(),
 });
 export type InstallProgress = z.output<typeof InstallProgressSchema>;
 

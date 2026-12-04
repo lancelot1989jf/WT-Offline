@@ -68,6 +68,12 @@ export interface CopyPlan {
 export interface CopyProgress {
   readonly doneBytes: number;
   readonly doneFiles: number;
+  /** Bytes actually written to disk so far (excludes hard-linked files). */
+  readonly copiedBytes: number;
+  /** Bytes shared via hard links so far (occupies no extra disk space). */
+  readonly linkedBytes: number;
+  /** Number of hard-linked files created so far. */
+  readonly linkedFiles: number;
 }
 
 /** Every file and folder to copy, relative to `source`. Links and junctions are not followed. */
@@ -129,12 +135,19 @@ export async function copyPlannedFiles(
   for (const folder of plan.folders) await fsPromises.mkdir(join(target, folder), { recursive: true });
   const linkedTargets = hardlinks ? new Map<string, BigIntStats>() : undefined;
   let next = 0;
-  let doneBytes = 0;
+  let copiedBytes = 0;
+  let linkedBytes = 0;
+  let linkedFiles = 0;
   let doneFiles = 0;
+  const emitProgress = (): void => {
+    // Keep doneBytes aligned with actual bytes written to disk so hard-linked files
+    // do not inflate copy progress.
+    onProgress({ doneBytes: copiedBytes, doneFiles, copiedBytes, linkedBytes, linkedFiles });
+  };
   const countBytes = (): Transform => new Transform({
     transform(chunk: Buffer, _encoding, callback) {
-      doneBytes += chunk.length;
-      onProgress({ doneBytes, doneFiles });
+      copiedBytes += chunk.length;
+      emitProgress();
       callback(null, chunk);
     },
   });
@@ -155,7 +168,8 @@ export async function copyPlannedFiles(
         if (verified) {
           const linked = await linkVerifiedResource(from, to, verified);
           linkedTargets?.set(to, linked);
-          doneBytes += file.bytes;
+          linkedBytes += file.bytes;
+          linkedFiles += 1;
         } else {
           await pipeline(
             fs.createReadStream(from),
@@ -168,7 +182,7 @@ export async function copyPlannedFiles(
           await fsPromises.utimes(to, modified, modified);
         }
         doneFiles += 1;
-        onProgress({ doneBytes, doneFiles });
+        emitProgress();
       }
     } catch (error) {
       if (!hasError && !stop.signal.aborted && !signal.aborted) {

@@ -158,7 +158,8 @@
     "copy": "复制安装（推荐）",
     "copyBody": "将游戏复制到新文件夹。需要约 {{size}} 的可用空间。",
     "spaceSaving": "节省空间的复制",
-    "spaceSavingBody": "与同一磁盘卷上的原版共用只读资源包，预计需要 {{size}}。原版就地更新可能改变客户端中的共享文件。",
+    "spaceSavingBody": "资源包通过同盘硬链接与在线版共享，仅需额外复制约 {{size}}；Windows 资源管理器「属性」会重复统计共享文件大小，实际只占新增复制的磁盘空间。原版就地更新可能改变共享文件。",
+    "spaceSavingBreakdown": "预计实际复制约 {{copy}} · 硬链接共享约 {{shared}}（不额外占用磁盘空间）",
     "spaceSavingPending": "正在估算可节省的空间。",
     "spaceSavingUnavailable": "该安装目录没有可用于省空间复制的只读资源包。",
     "sameVolumeRequired": "请选择与原版位于同一磁盘卷的目标文件夹。",
@@ -214,6 +215,8 @@
       "recording": "完成安装"
     },
     "copied": "已复制 {{done}} / {{total}} · {{doneFiles}} / {{totalFiles}} 个文件",
+    "copiedActual": "实际复制：已复制 {{copied}} / {{copyTotal}}（{{copiedFiles}} / {{copyTotalFiles}} 个文件）",
+    "linkedShared": "硬链接共享（不额外占空间）：已链接共享 {{linked}} / {{linkTotal}}（{{linkedFiles}} / {{linkTotalFiles}} 个资源包）",
     "verified": "已核对 {{done}} / {{total}} · {{doneFiles}} / {{totalFiles}} 个文件",
     "prepared": "已处理 {{done}} / {{total}} · {{doneFiles}} / {{totalFiles}} 个文件",
     "cancelHint": "可随时取消，已复制的文件将被删除",

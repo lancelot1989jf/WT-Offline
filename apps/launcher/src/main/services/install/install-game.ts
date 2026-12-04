@@ -219,8 +219,10 @@ async function copyGame(
   report({ phase: 'measuring', doneBytes: 0, totalBytes: 0, doneFiles: 0, totalFiles: 0 });
   const plan = await planCopy(source);
   const hardlinks = useHardLinks ? await prepareHardlinks(source, plan, signal, report) : undefined;
-  const linkedBytes = hardlinks ? [...hardlinks.values()].reduce((total, file) => total + Number(file.size), 0) : 0;
-  const neededBytes = plan.totalBytes - linkedBytes + SPARE_BYTES;
+  const linkTotalBytes = hardlinks ? [...hardlinks.values()].reduce((total, file) => total + Number(file.size), 0) : 0;
+  const linkTotalFiles = hardlinks ? hardlinks.size : 0;
+  const copyTotalBytes = Math.max(0, plan.totalBytes - linkTotalBytes);
+  const neededBytes = copyTotalBytes + SPARE_BYTES;
   if (hardlinks && (!await sameVolume(source, target) || (await inspectGameFolder(source)).version !== sourceVersion)) {
     throw new AppError('hardlink_file_changed');
   }
@@ -229,11 +231,26 @@ async function copyGame(
     throw new AppError('not_enough_space', { neededGb: gigabytes(neededBytes), freeGb: gigabytes(available) });
   }
   const targetExisted = await exists(target);
-  const totals = { totalBytes: plan.totalBytes, totalFiles: plan.files.length };
-  report({ phase: 'copying', doneBytes: 0, doneFiles: 0, ...totals });
+  // Track actual disk-copy bytes in doneBytes/totalBytes so hard-linked resource archives
+  // do not inflate the progress bar or cause sudden jumps when links are created.
+  const totals = {
+    totalBytes: copyTotalBytes > 0 ? copyTotalBytes : plan.files.length,
+    totalFiles: plan.files.length,
+    copyTotalBytes,
+    ...(hardlinks ? { linkTotalBytes, linkTotalFiles } : {}),
+  };
+  const toProgress = (done: { doneFiles: number; copiedBytes: number; linkedBytes: number; linkedFiles: number }): InstallProgress => ({
+    phase: 'copying',
+    doneBytes: copyTotalBytes > 0 ? done.copiedBytes : done.doneFiles,
+    doneFiles: done.doneFiles,
+    copiedBytes: done.copiedBytes,
+    ...(hardlinks ? { linkedBytes: done.linkedBytes, linkedFiles: done.linkedFiles } : {}),
+    ...totals,
+  });
+  report(toProgress({ doneFiles: 0, copiedBytes: 0, linkedBytes: 0, linkedFiles: 0 }));
   try {
     await copyPlannedFiles(source, target, plan, signal,
-      (done) => report({ phase: 'copying', ...done, ...totals }), hardlinks);
+      (done) => report(toProgress(done)), hardlinks);
     if (hardlinks && (await inspectGameFolder(source)).version !== sourceVersion) throw new AppError('hardlink_file_changed');
     return {
       sourceFiles: plan.files.map((file) => file.relativePath),

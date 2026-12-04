@@ -89,6 +89,14 @@ export function MethodStep({ source, sourceSize, choice, onChoice, onError }: Me
           : t('method.spaceSavingPending')}
         onSelect={() => choose('hardlink')}
       >
+        {sourceSize && savingAvailable && (
+          <p className="small">
+            {t('method.spaceSavingBreakdown', {
+              copy: formatBytes(bytesToCopy(sourceSize, 'hardlink')),
+              shared: formatBytes(sourceSize.linkableBytes ?? 0),
+            })}
+          </p>
+        )}
         {targetPicker}
       </Choice>
       <Choice

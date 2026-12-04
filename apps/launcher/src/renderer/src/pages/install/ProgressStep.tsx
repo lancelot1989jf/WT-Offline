@@ -19,6 +19,27 @@ export function ProgressStep({ progress, useHardLinks, importDecals }: {
   const current = phases.indexOf(phase);
   const tracking = (phase === 'copying' || phase === 'verifying') && progress !== null;
   const caption = phase === 'verifying' ? 'progress.verified' : useHardLinks ? 'progress.prepared' : 'progress.copied';
+  const hardlinkStats = phase === 'copying'
+    && useHardLinks
+    && progress !== null
+    && progress.copiedBytes !== undefined
+    && progress.copyTotalBytes !== undefined
+    && progress.linkedBytes !== undefined
+    && progress.linkTotalBytes !== undefined
+    && progress.linkedFiles !== undefined
+    && progress.linkTotalFiles !== undefined
+    && progress.linkTotalFiles > 0
+    ? {
+        copiedBytes: progress.copiedBytes,
+        copyTotalBytes: progress.copyTotalBytes,
+        linkedBytes: progress.linkedBytes,
+        linkTotalBytes: progress.linkTotalBytes,
+        linkedFiles: progress.linkedFiles,
+        linkTotalFiles: progress.linkTotalFiles,
+        copiedFiles: Math.max(0, progress.doneFiles - progress.linkedFiles),
+        copyTotalFiles: Math.max(0, progress.totalFiles - progress.linkTotalFiles),
+      }
+    : null;
   return (
     <>
       {phases.map((name, position) => {
@@ -32,14 +53,35 @@ export function ProgressStep({ progress, useHardLinks, importDecals }: {
       })}
       <ProgressBar value={tracking ? progress.doneBytes : 0} max={tracking ? progress.totalBytes : null} large />
       {tracking && (
-        <div className="progress-caption">
-          {t(caption, {
-            done: formatBytes(progress.doneBytes),
-            total: formatBytes(progress.totalBytes),
-            doneFiles: progress.doneFiles.toLocaleString(),
-            totalFiles: progress.totalFiles.toLocaleString(),
-          })}
-        </div>
+        hardlinkStats ? (
+          <>
+            <div className="progress-caption">
+              {t('progress.copiedActual', {
+                copied: formatBytes(hardlinkStats.copiedBytes),
+                copyTotal: formatBytes(hardlinkStats.copyTotalBytes),
+                copiedFiles: hardlinkStats.copiedFiles.toLocaleString(),
+                copyTotalFiles: hardlinkStats.copyTotalFiles.toLocaleString(),
+              })}
+            </div>
+            <div className="progress-caption">
+              {t('progress.linkedShared', {
+                linked: formatBytes(hardlinkStats.linkedBytes),
+                linkTotal: formatBytes(hardlinkStats.linkTotalBytes),
+                linkedFiles: hardlinkStats.linkedFiles.toLocaleString(),
+                linkTotalFiles: hardlinkStats.linkTotalFiles.toLocaleString(),
+              })}
+            </div>
+          </>
+        ) : (
+          <div className="progress-caption">
+            {t(caption, {
+              done: formatBytes(progress.doneBytes),
+              total: formatBytes(progress.totalBytes),
+              doneFiles: progress.doneFiles.toLocaleString(),
+              totalFiles: progress.totalFiles.toLocaleString(),
+            })}
+          </div>
+        )
       )}
     </>
   );
