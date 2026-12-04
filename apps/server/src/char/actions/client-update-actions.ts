@@ -2,7 +2,9 @@
  * `cln_update` (aces.exe 2.61.0.37 0x29f3ee, job type 3 -> `onUpdateProfile`):
  * triggered by `save_online_single_job` when the client marks seen user logs as disabled
  * (`scripts/userLog/userlogUtils.nut` `disableSeenUserlogs`, tag 223) or updates hangar
- * auto-repair / auto-refill / auto-buy-modifications and map preferences. On returning from
+ * auto-repair / auto-refill / auto-buy-modifications, map preferences, and per-vehicle
+ * preferences (`hangar/<vehicle>` `lastSkin`, `lastWeapon`, `lastBullets0..5`, and flight
+ * trims `aileronTrim`/`elevatorTrim`/`rudderTrim`). On returning from
  * a stock training mission, the client also reports completion in `missionAwards` while
  * `pveProgress` is empty. Answers the whole updated profile.
  */

@@ -31,6 +31,12 @@ export function addOwnedVehicle(profile: BlkBlock, vehicle: string): void {
   if (!hangar.blocks.some((owned) => owned.name === vehicle)) hangar.blocks.push({ name: vehicle, params: [], blocks: [] });
 }
 
+/** Update an owned vehicle's hangar entry in place; ignores vehicles the player does not own. */
+export function updateOwnedVehicle(profile: BlkBlock, vehicle: string, update: (entry: BlkBlock) => void): void {
+  const entry = ownedVehicle(profile, vehicle);
+  if (entry) update(entry);
+}
+
 /** The stock client uses the base rank until it has a non-negative selection. */
 export function vehicleMrankDelta(profile: BlkBlock, vehicle: string): number {
   return Math.max(0, intField(ownedVehicle(profile, vehicle), MRANK_DELTA));
