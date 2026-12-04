@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "wtoffline.brimstone-as-kh38mt",
+  "name": {
+    "zh-CN": "硫磺石 · Kh-38MT 整体替换",
+    "en": "Brimstone as Kh-38MT"
+  },
+  "version": "1.0.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "让共用硫磺石三联挂架装载游戏内原版 Kh-38MT，使用该弹药的整份导引、飞行、弹头、模型与音效配置。",
+    "en": "Loads the stock Kh-38MT on the shared Brimstone triple rack, using its complete guidance, flight, warhead, model and sound configuration."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"],
+  "conflicts": [
+    "wtoffline.brimstone-double-blast",
+    "wtoffline.brimstone-gbu53-he",
+    "wtoffline.brimstone-tv"
+  ]
+}

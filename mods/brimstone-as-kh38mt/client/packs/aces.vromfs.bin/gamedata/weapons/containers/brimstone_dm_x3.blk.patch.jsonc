@@ -1,0 +1,11 @@
+// Redirect the shared Brimstone rack to the same stock Kh-38MT resource used by the Su-34 in 2.61.0.58.
+{
+  "ops": [
+    {
+      "op": "setParam",
+      "path": [],
+      "name": "blk",
+      "value": "gamedata/weapons/rocketGuns/su_kh_38mt.blk"
+    }
+  ]
+}
