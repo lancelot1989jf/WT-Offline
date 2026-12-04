@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "wtoffline.brimstone-38mt-internals",
+  "name": {
+    "zh-CN": "硫磺石 · Kh-38MT 工作机制",
+    "en": "Brimstone with Kh-38MT Internals"
+  },
+  "version": "1.0.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "为共用硫磺石弹药套用 Kh-38MT 的制导、推进和毁伤配置，保留原版硫磺石的模型、弹药名称和弹体质量。",
+    "en": "Uses the stock Kh-38MT guidance, propulsion and damage configuration with the original Brimstone model, ammunition name and projectile mass."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"],
+  "conflicts": [
+    "wtoffline.brimstone-as-kh38mt",
+    "wtoffline.brimstone-double-blast",
+    "wtoffline.brimstone-gbu53-he",
+    "wtoffline.brimstone-tv"
+  ]
+}
