@@ -170,6 +170,11 @@ export const ipcContract = {
     input: z.void(),
     output: z.void(),
   },
+  'decals:detectSource': {
+    /** Read-only check for a usable decal cache inside a player-chosen or registered folder. */
+    input: z.object({ path: z.string().min(1) }),
+    output: z.object({ path: z.string().nullable() }),
+  },
   'saves:list': {
     input: z.object({ copyId: CopyIdSchema }),
     output: SaveListSchema,

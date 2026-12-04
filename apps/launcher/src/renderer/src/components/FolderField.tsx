@@ -5,18 +5,21 @@ interface FolderFieldProps {
   readonly path: string | null;
   /** Title of the folder dialog. */
   readonly dialogTitle: string;
+  /** Optional starting directory when no path is chosen yet. */
+  readonly defaultPath?: string | null | undefined;
   readonly disabled?: boolean;
   readonly onChosen: (path: string) => void;
   readonly onError: (error: unknown) => void;
 }
 
 /** A chosen folder and the button that opens the folder dialog. */
-export function FolderField({ path, dialogTitle, disabled = false, onChosen, onError }: FolderFieldProps) {
+export function FolderField({ path, dialogTitle, defaultPath, disabled = false, onChosen, onError }: FolderFieldProps) {
   const { t } = useTranslation();
   const choose = (): void => {
+    const startPath = path ?? defaultPath;
     ipcInvoke('dialog:pickFolder', {
       title: dialogTitle,
-      ...(path ? { defaultPath: path } : {}),
+      ...(startPath ? { defaultPath: startPath } : {}),
     })
       .then(({ path: chosen }) => {
         if (chosen) onChosen(chosen);

@@ -14,6 +14,8 @@ export const IPC_CHANNEL_PREFIXES = [
   'install:',
   /** Listing and managing installed copies. */
   'copies:',
+  /** Read-only detection of decal cache folders in player-selected or registered sources. */
+  'decals:',
   /** Settings shared by the saves of a game copy. */
   'tuning:',
   /** Additive mods repository, per-copy ordering/toggles, and presets. */

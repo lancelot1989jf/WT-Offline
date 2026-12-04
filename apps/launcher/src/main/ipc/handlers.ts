@@ -11,7 +11,7 @@ import { exportDiagnostics, openLogsFolder } from '../services/diagnostics/diagn
 import { measureFolder } from '../services/game-folder/folder-size.ts';
 import { inspectGameFolder, requireFolder } from '../services/game-folder/inspect-game-folder.ts';
 import { inspectPickedTargetFolder } from '../services/game-folder/inspect-target-folder.ts';
-import { changeDecalSource, decalImportInProgress } from '../services/install/decals.ts';
+import { changeDecalSource, decalImportInProgress, detectDecalCacheSource } from '../services/install/decals.ts';
 import { cancelInstall, checkGameFolder, dataFolderProblem, installGame, installationInProgress } from '../services/install/install-game.ts';
 import { canonicalCopyPath, copyFolderMissing, createCopyDraft, hydrateCopiesStatus, listCopies, readInstallRecord, renameCopy, setCurrentCopy } from '../services/install/install-record.ts';
 import { readInstalledLab } from '../services/launch/lab-handoff.ts';
@@ -164,6 +164,7 @@ export function registerIpcHandlers(): void {
     return updated;
   });
   handle('copies:cancelMaintenance', () => cancelMaintenance());
+  handle('decals:detectSource', async ({ path }) => ({ path: await detectDecalCacheSource(path) }));
 
   handle('saves:list', ({ copyId }) => getSaveList(copyId));
   handle('saves:details', ({ copyId, userId }) => getSaveDetails(copyId, userId));
