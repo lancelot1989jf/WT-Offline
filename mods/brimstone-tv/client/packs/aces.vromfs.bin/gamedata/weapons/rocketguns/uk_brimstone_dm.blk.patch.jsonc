@@ -1,12 +1,26 @@
 // The shared Brimstone round feeds every Brimstone triple rack in client 2.61.0.58.
-// Use the stock AGM-65B game optics and TV lock behavior while keeping the original
-// Brimstone rack, projectile, flight configuration and launch envelope.
+// Match the stock KD-88 TV designation and seeker-view modes while keeping
+// Brimstone's rack, flight data, launch envelope and independent warhead patch.
 {
   "ops": [
     {"op": "setParam", "path": ["rocket"], "name": "guidanceType", "value": {"type": "string", "value": "optical"}},
-    {"op": "setParam", "path": ["rocket"], "name": "gunnerOpticsName", "value": {"type": "string", "value": "AGM65B"}},
-    {"op": "setParam", "path": ["rocket"], "name": "opticSightFov", "value": {"type": "point2", "value": [2.5, 2.5]}},
+    {"op": "setParam", "path": ["rocket"], "name": "gunnerOpticsName", "value": {"type": "string", "value": "KD-88 TV"}},
+    {"op": "setParam", "path": ["rocket"], "name": "opticSightFov", "value": {"type": "point2", "value": [12, 2.9]}},
     {"op": "setParam", "path": ["rocket"], "name": "rangeMax", "value": {"type": "real", "value": 18000}},
+    {
+      "op": "upsertBlock",
+      "path": ["rocket", "fpvModeSettings"],
+      "block": {
+        "params": [
+          {"name": "hasNightVision", "value": false},
+          {"name": "hasFPVMode", "value": true},
+          {"name": "horLimit", "value": {"type": "point2", "value": [-35, 35]}},
+          {"name": "verLimit", "value": {"type": "point2", "value": [-60, 20]}},
+          {"name": "zoomMinMax", "value": {"type": "point2", "value": [12, 2.9]}},
+          {"name": "rateMax", "value": {"type": "point2", "value": [7, 7]}}
+        ]
+      }
+    },
     {"op": "removeParam", "path": ["rocket", "guidance"], "name": "permanentlyActivated"},
     {"op": "setParam", "path": ["rocket", "guidance"], "name": "warmUpTime", "value": {"type": "real", "value": 0.30000001192092896}},
     {"op": "setParam", "path": ["rocket", "guidance"], "name": "acquisitionTime", "value": {"type": "real", "value": 0.10000000149011612}},
@@ -15,6 +29,11 @@
     {"op": "setParam", "path": ["rocket", "guidance"], "name": "applyExtraDifficultyParameters", "value": {"type": "bool", "value": true}},
     {"op": "setParam", "path": ["rocket", "guidance"], "name": "uncageBeforeLaunch", "value": {"type": "bool", "value": true}},
     {"op": "setParam", "path": ["rocket", "guidance"], "name": "disableTOFInHud", "value": {"type": "bool", "value": true}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "lockMode", "value": "LOAL+LOBL"},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "reacquireTarget", "value": true},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "inertialNavigationDriftSpeed", "value": {"type": "real", "value": 0}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "designationError", "value": {"type": "real", "value": 7}},
+    {"op": "setParam", "path": ["rocket", "guidance"], "name": "breakLockMaxTime", "value": {"type": "real", "value": 1500}},
     {"op": "removeBlock", "path": ["rocket", "guidance", "laserSeeker"]},
     {"op": "removeBlock", "path": ["rocket", "guidance", "opticalSeeker"]},
     {
@@ -34,14 +53,15 @@
           {"name": "minAngleToSun", "value": {"type": "real", "value": 0}},
           {"name": "targetRadiusMin", "value": {"type": "real", "value": 1.5}},
           {"name": "rangeBand0", "value": {"type": "real", "value": 12000}},
-          {"name": "rangeMax", "value": {"type": "real", "value": 24000}},
-          {"name": "rangeSurface", "value": {"type": "real", "value": 24000}},
-          {"name": "lockAngleMax", "value": {"type": "real", "value": 30}},
-          {"name": "angleMax", "value": {"type": "real", "value": 50}},
-          {"name": "rateMax", "value": {"type": "real", "value": 2.5}},
+          {"name": "rangeMax", "value": {"type": "real", "value": 18000}},
+          {"name": "rangeSurface", "value": {"type": "real", "value": 18000}},
+          {"name": "lockAngleMax", "value": {"type": "real", "value": 55}},
+          {"name": "angleMax", "value": {"type": "real", "value": 60}},
+          {"name": "rateMax", "value": {"type": "real", "value": 7}},
           {"name": "prolongationTimeMax", "value": {"type": "real", "value": 1}},
+          {"name": "designationSourceType", "value": {"type": "string", "value": "ins"}},
           {"name": "designationSourceType", "value": {"type": "string", "value": "camera"}},
-          {"name": "designationSourceType", "value": {"type": "string", "value": "crosshair"}}
+          {"name": "designationSourceType", "value": {"type": "string", "value": "shellFpv"}}
         ]
       }
     }

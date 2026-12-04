@@ -11,6 +11,11 @@
       "path": ["EngineType0", "Main", "ThrustMax"],
       "name": "ThrustMax0",
       "value": {"type": "real", "value": 7540}
-    }
+    },
+    // Scale specific fuel consumption by 1 / 1.3 to preserve total fuel flow.
+    {"op": "setParam", "path": ["EngineType0", "Main"], "name": "FuelConsumptionOnIdle", "value": {"type": "real", "value": 0.083076923}},
+    {"op": "setParam", "path": ["EngineType0", "Main"], "name": "FuelConsumptionOnHalfThr", "value": {"type": "real", "value": 0.346153846}},
+    {"op": "setParam", "path": ["EngineType0", "Main"], "name": "FuelConsumptionOnFullThr", "value": {"type": "real", "value": 0.569230769}},
+    {"op": "setParam", "path": ["EngineType0", "Main"], "name": "FuelConsumptionOnWEP", "value": {"type": "real", "value": 0.830769231}}
   ]
 }
