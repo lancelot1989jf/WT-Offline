@@ -1,6 +1,10 @@
 // Local store products and prices.
 // The client receives these prices from the local server.
 {
+  // Button label for the no-GJN offline payment method shown in the in-game payment dialog,
+  // local web store, and local marketplace. Players can override it in <data>/tuning/store.jsonc.
+  "freePaymentLabel": { "zh": "直接获取", "en": "Direct Claim" },
+
   // GJN prices use the official USD prices at 1 GJN per USD.
 
   // Golden Eagle packs use GJN in both the in-game payment dialog and the local web store.

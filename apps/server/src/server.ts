@@ -60,6 +60,7 @@ import { Router } from './transport/router.ts';
 import { loadOrCreateCredentials } from './transport/tls/tls-certificate.ts';
 import { StoreCatalogue } from './store/store-catalogue.ts';
 import { StoreService } from './store/store-service.ts';
+import { bindStoreFreePaymentLabel } from './store/store-tuning.ts';
 import { TrainingCatalogue } from './training/training-completion.ts';
 import { TrafficLog } from './traffic-log/traffic-log.ts';
 import { loadTuning, type Tuning } from './tuning/tuning.ts';
@@ -235,7 +236,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     webUi,
     new RegistrationService(accounts),
     new StoreService(accounts, profiles, catalogues.store, tuning.redeemCodes, options.port),
-    new MarketplaceService(accounts, profiles, catalogues.inventory, notifyInventoryChanged, tuning.marketplace),
+    new MarketplaceService(accounts, profiles, catalogues.inventory, notifyInventoryChanged, tuning.marketplace, tuning.store.freePaymentLabel),
     new InventoryService(accounts, profiles, catalogues.inventory),
     new LoginService(accounts),
     new CharService(actionTable({
@@ -310,12 +311,14 @@ function loadDomainCatalogues(
   localizedUnitNames: UnitNamesMap,
 ) {
   const classicItemDefs = datasets.load(itemCatalogue);
+  const store = new StoreCatalogue(vehicles, datasets.load(storeBundles), localizedUnitNames, labels, tuning.store);
+  bindStoreFreePaymentLabel(store, tuning.store.freePaymentLabel);
   return {
     crew: new CrewSkillCatalogue(datasets.load(crewSkillData)),
     decor: new DecorShop(datasets.load(decorCatalogue)),
     unlocks: new UnlockShop(datasets.load(unlockPrices)),
     items: new ItemCatalogue(classicItemDefs, tuning.limits.itemPiecesPerPurchase),
-    store: new StoreCatalogue(vehicles, datasets.load(storeBundles), localizedUnitNames, labels, tuning.store),
+    store,
     inventory: new InventoryCatalogue(vehicles, localizedUnitNames, datasets.load(externalItemSources), classicItemDefs, tuning),
     trophies: new TrophyCatalogue(vehicles, classicItemDefs, tuning.trophies),
     training: new TrainingCatalogue(datasets.load(trainingMissions)),

@@ -4,8 +4,10 @@
  * `extInventory` and pushing `mrpc.generic_notify` (`inventory.changed`) to active game clients.
  */
 import { gjnText } from '../store/redeem-codes.ts';
+import { DEFAULT_FREE_PAYMENT_LABEL } from '../store/store-tuning.ts';
 import type { BlkBlock } from '@wto/blk';
 import type { AccountStore } from '../accounts/account-store.ts';
+import type { LocalizedText } from '../game-data/datasets/unit-names.ts';
 import type { PlayerProfiles } from '../profile/player-profiles.ts';
 import { balanceOf } from '../profile/profile-currency.ts';
 import { externalInventoryItems } from '../profile/profile-external-inventory.ts';
@@ -36,6 +38,7 @@ export class MarketplaceService implements Service {
   readonly #notifyInventoryChanged: () => void;
   readonly #maxPerPurchase: number;
   readonly #sellFeeRate: number;
+  readonly #freePaymentLabel: LocalizedText;
 
   constructor(
     accounts: AccountStore,
@@ -43,6 +46,7 @@ export class MarketplaceService implements Service {
     catalogue: InventoryCatalogue,
     notifyInventoryChanged: () => void,
     tuning: Pick<MarketplaceTuning, 'maxPerPurchase' | 'sellFeeRate'>,
+    freePaymentLabel: LocalizedText = DEFAULT_FREE_PAYMENT_LABEL,
   ) {
     this.#accounts = accounts;
     this.#profiles = profiles;
@@ -50,6 +54,7 @@ export class MarketplaceService implements Service {
     this.#notifyInventoryChanged = notifyInventoryChanged;
     this.#maxPerPurchase = tuning.maxPerPurchase;
     this.#sellFeeRate = tuning.sellFeeRate;
+    this.#freePaymentLabel = freePaymentLabel;
   }
 
   accepts(request: ServiceRequest): boolean {
@@ -96,6 +101,7 @@ export class MarketplaceService implements Service {
       currentUserId: account?.userId ?? '',
       balance,
       sellFeeRate: this.#sellFeeRate,
+      freePaymentLabel: this.#freePaymentLabel,
       listings,
     }, `marketplace state (${account?.userId ?? 'no-account'})`);
   }
@@ -158,7 +164,13 @@ export class MarketplaceService implements Service {
     });
 
     if (errorReason === 'NOT_ENOUGH_GJN') {
-      return jsonResponse({ ok: false, message: { zh: 'GJN 不够。可直接点「老福爷付过了」，或在商店的"兑换码"页用 GJN 充值码补充。', en: 'Not enough GJN. Use "老福爷付过了" or a GJN code on the Redeem tab of the store.' } }, `marketplace buy ${itemdefId}: NOMONEY`);
+      return jsonResponse({
+        ok: false,
+        message: {
+          zh: `GJN 不够。可直接点「${this.#freePaymentLabel.zh}」，或在商店的"兑换码"页用 GJN 充值码补充。`,
+          en: `Not enough GJN. Use "${this.#freePaymentLabel.en}" or a GJN code on the Redeem tab of the store.`,
+        },
+      }, `marketplace buy ${itemdefId}: NOMONEY`);
     }
     if (errorReason) {
       return jsonResponse({ ok: false, message: { zh: '购买失败。', en: 'Purchase failed.' } }, `marketplace buy ${itemdefId}: ${errorReason}`);
@@ -166,15 +178,23 @@ export class MarketplaceService implements Service {
 
     this.#notifyInventoryChanged();
     const costSummary = isFree ? 'free' : `${gjnText(listing.gjnCostCents * quantity)} GJN`;
-    return jsonResponse({ ok: true, message: buySuccessMessage(listing, quantity, isFree) }, `marketplace buy ${itemdefId} x${quantity} (${costSummary})`);
+    return jsonResponse(
+      { ok: true, message: buySuccessMessage(listing, quantity, isFree, this.#freePaymentLabel) },
+      `marketplace buy ${itemdefId} x${quantity} (${costSummary})`,
+    );
   }
 }
 
-function buySuccessMessage(listing: MarketplaceListing, quantity: number, isFree: boolean): { zh: string; en: string } {
+function buySuccessMessage(
+  listing: MarketplaceListing,
+  quantity: number,
+  isFree: boolean,
+  freePaymentLabel: LocalizedText,
+): LocalizedText {
   return isFree
     ? {
-        zh: `老福爷付过了！「${listing.title.zh}」兑换券 ×${quantity} 已放进游戏库存，可在机库的"道具 → 库存"里使用。`,
-        en: `Paid by 老福爷! ${quantity} × "${listing.title.en}" coupon is in your inventory (Items → Inventory in the hangar).`,
+        zh: `已通过「${freePaymentLabel.zh}」获得「${listing.title.zh}」兑换券 ×${quantity}，已放进游戏库存，可在机库的"道具 → 库存"里使用。`,
+        en: `Claimed ${quantity} × "${listing.title.en}" coupon via "${freePaymentLabel.en}". It is in your inventory (Items → Inventory in the hangar).`,
       }
     : {
         zh: `已购买「${listing.title.zh}」兑换券 ×${quantity}，已放进游戏库存，可在机库的"道具 → 库存"里使用。`,

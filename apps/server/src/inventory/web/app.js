@@ -9,7 +9,7 @@ const T = {
     heldOnly: '只看我的库存', search: '搜索', sortPopular: '人气', sortName: '名称（从 A 到 Z）', sortPriceAsc: '价格（从低到高）', sortPriceDesc: '价格（从高到低）',
     catVehicle: '载具', catSkin: '涂装', catAttachable: '装饰挂件', catDecal: '贴花', catUnlock: '头像',
     allCountries: '全部国家', allClasses: '全部', rank: '{rank} 级', from: '从', held: '库存 ×{n}', owned: '已拥有',
-    buy: '购买', freeBuy: '老福爷付过了', sell: '出售', pickAccount: '请先在右上角选择账号', empty: '没有符合条件的物品',
+    buy: '购买', freeBuy: '直接获取', sell: '出售', pickAccount: '请先在右上角选择账号', empty: '没有符合条件的物品',
     buyPrice: '系统售价：<b>{price}</b> GJN', sellPrice: '卖给系统：<b>{price}</b> GJN（扣 {fee}% 手续费）', youHave: '你拥有：<b>{n}</b>',
     tradeUnconfirmed: '无法确认交易结果，请先查看余额和库存。',
     tagType: '物品类型', tagRarity: '稀有度', tagCountry: '国家', ticker: '离线交易所：按固定价格与系统交易，价格取自官方交易所快照。',
@@ -19,7 +19,7 @@ const T = {
     heldOnly: 'Only my inventory', search: 'Search', sortPopular: 'Popular', sortName: 'Name (A to Z)', sortPriceAsc: 'Price (low to high)', sortPriceDesc: 'Price (high to low)',
     catVehicle: 'Vehicles', catSkin: 'Camouflages', catAttachable: 'Decorations', catDecal: 'Decals', catUnlock: 'Avatars',
     allCountries: 'All countries', allClasses: 'All', rank: 'Rank {rank}', from: 'from', held: 'Owned ×{n}', owned: 'Owned',
-    buy: 'Buy', freeBuy: '老福爷付过了', sell: 'Sell', pickAccount: 'Pick an account at the top right', empty: 'Nothing matches the filters',
+    buy: 'Buy', freeBuy: 'Direct Claim', sell: 'Sell', pickAccount: 'Pick an account at the top right', empty: 'Nothing matches the filters',
     buyPrice: 'System price: <b>{price}</b> GJN', sellPrice: 'Sell to system: <b>{price}</b> GJN ({fee}% fee)', youHave: 'You own: <b>{n}</b>',
     tradeUnconfirmed: 'Could not confirm the trade. Check your balance and inventory.',
     tagType: 'Item type', tagRarity: 'Rarity', tagCountry: 'Country', ticker: 'Offline market: fixed-price trades with the system, prices from an official market snapshot.',
@@ -33,7 +33,11 @@ const t = (key, params) => WtoUi.tr(T, key, params);
 const $ = (id) => document.getElementById(id);
 const wantedItem = WtoUi.query.get('n') || '';
 
-let state = { accounts: [], currentUserId: '', balance: { gjnCents: 0, goldenEagles: 0 }, listings: [] };
+let state = { accounts: [], currentUserId: '', balance: { gjnCents: 0, goldenEagles: 0 }, listings: [], freePaymentLabel: null };
+
+function freePaymentLabel() {
+  return WtoUi.text(state.freePaymentLabel) || t('freeBuy');
+}
 const activeCats = new Set();
 let openedWanted = false;
 let tradeNoticeId = 0;
@@ -173,7 +177,7 @@ function fillOrderColumns(detail, listing) {
   sellCol.append(sellBtn, html('totals', t('sellPrice', { price: WtoUi.gjn(listing.sellCents), fee })), html('totals', t('youHave', { n: listing.couponCount || 0 })));
   const buyBtn = Object.assign(document.createElement('button'), { className: 'big buy', textContent: noAccount ? t('pickAccount') : t('buy'), disabled: noAccount });
   buyBtn.onclick = () => trade('/trade.gaijin.net/api/buy', { itemdefId: listing.itemdefId, quantity: 1, payMethod: 'gjn' }, listing);
-  const freeBtn = Object.assign(document.createElement('button'), { className: 'big free', textContent: t('freeBuy'), disabled: noAccount });
+  const freeBtn = Object.assign(document.createElement('button'), { className: 'big free', textContent: freePaymentLabel(), disabled: noAccount });
   freeBtn.onclick = () => trade('/trade.gaijin.net/api/buy', { itemdefId: listing.itemdefId, quantity: 1, payMethod: 'free' }, listing);
   buyCol.append(buyBtn, freeBtn, html('totals', t('buyPrice', { price: WtoUi.gjn(listing.gjnCostCents) })));
 }

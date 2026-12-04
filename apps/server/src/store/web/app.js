@@ -9,7 +9,7 @@ const T = {
     search: '搜索礼包或载具', allCountries: '所有国家', allRanks: '所有等级', rank: '{rank} 级',
     sort: '商品排序', sortBest: '最畅销', sortNewest: '最新上架', sortPriceAsc: '价格从低到高', sortPriceDesc: '价格从高到低',
     containsEagles: '{n} 金鹰', containsSilver: '{n} 银狮', containsPremium: '{days} 天高级账户',
-    buy: '购买', freeBuy: '老福爷付过了', owned: '已拥有', pickAccount: '请先选择账号',
+    buy: '购买', freeBuy: '直接获取', owned: '已拥有', pickAccount: '请先选择账号',
     redeem: '兑换', codePlaceholder: '输入兑换码', empty: '没有符合条件的商品',
     featured: '推荐礼包', bestSeller: '畅销', viewPack: '查看礼包', related: '更多推荐', packPrice: '礼包价格',
     includes: '礼包内容', back: '返回目录', bonusTitle: '高级载具权益',
@@ -31,7 +31,7 @@ const T = {
     search: 'Search packs or vehicles', allCountries: 'All nations', allRanks: 'All ranks', rank: 'Rank {rank}',
     sort: 'Sort products', sortBest: 'Top sellers', sortNewest: 'Newest', sortPriceAsc: 'Price: low to high', sortPriceDesc: 'Price: high to low',
     containsEagles: '{n} Golden Eagles', containsSilver: '{n} Silver Lions', containsPremium: '{days} days of Premium Account',
-    buy: 'Buy', freeBuy: '老福爷付过了', owned: 'Owned', pickAccount: 'Pick an account first',
+    buy: 'Buy', freeBuy: 'Direct Claim', owned: 'Owned', pickAccount: 'Pick an account first',
     redeem: 'Redeem', codePlaceholder: 'Enter a code', empty: 'Nothing matches the filters',
     featured: 'Featured packs', bestSeller: 'Top seller', viewPack: 'View pack', related: 'Explore other packs', packPrice: 'Pack price',
     includes: 'Pack contents', back: 'Back to catalog', bonusTitle: 'Premium bonuses',
@@ -53,7 +53,7 @@ const t = (key, params) => WtoUi.tr(T, key, params);
 const $ = (id) => document.getElementById(id);
 
 let initialGuid = (WtoUi.query.get('item') || '').toUpperCase();
-let state = { accounts: [], activeUserId: '', balance: { gjnCents: 0 }, products: [], cartProductIds: [], redeemHelp: [] };
+let state = { accounts: [], activeUserId: '', balance: { gjnCents: 0 }, products: [], cartProductIds: [], redeemHelp: [], freePaymentLabel: null };
 let currentTab = 'vehicle-pack';
 let detailId = '';
 let catalogScroll = 0;
@@ -61,9 +61,14 @@ let loadVersion = 0;
 let loading = true;
 const checkout = createStoreCheckout(loadState);
 
+function freePaymentLabel() {
+  return WtoUi.text(state.freePaymentLabel) || t('freeBuy');
+}
+
 function applyStaticTexts() {
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
   for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', t(el.dataset.label));
+  $('payFree').textContent = freePaymentLabel();
   $('searchInput').placeholder = t('search');
   $('codeInput').placeholder = t('codePlaceholder');
   $('marketLink').href = WtoUi.pageLink('/trade.gaijin.net/');
@@ -88,6 +93,7 @@ async function loadState(userId) {
       return await loadState('');
     }
     state = next;
+    $('payFree').textContent = freePaymentLabel();
     WtoUi.fillAccountSelect($('accountSelect'), state.accounts, state.activeUserId);
     $('gjnVal').textContent = WtoUi.gjn(state.balance.gjnCents);
     $('goldVal').textContent = WtoUi.num(state.balance.goldenEagles);
