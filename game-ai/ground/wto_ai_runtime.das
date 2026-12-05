@@ -268,10 +268,10 @@ def wto_ai_pipeline_es(act : UpdateStageInfoAct; eid : EntityId; var unit__ref :
     if WTO_AI_LAYER_TACTICS || WTO_AI_LAYER_FIRE_CONTROL
       wto_perceive_update(g_world, now, WTO_AI_TACTICS_TICK_SEC, unit.pos, unit.unitTm[0], slot)
     wto_tactics_update(g_world, now, WTO_AI_TACTICS_TICK_SEC, unit.pos, unit.unitTm[0], unit.isBurn, repair_system_remaining_repair_time, slot, g_crowd)
+  wto_fire_update(g_world, unit, unit__className, now, act.dt, slot, g_fire_budget)
   if now >= slot.nextNavAt
     slot.nextNavAt = now + WTO_AI_NAV_TICK_SEC
     wto_nav_update(g_world, now, unit.pos, unit.unitTm[0], slot)
-  wto_fire_update(g_world, unit, now, act.dt, slot, g_fire_budget)
 
 [es(tag=server, after=wto_ai_pipeline_es)]
 def wto_ai_phys_tick_es(act : UpdateStageInfoAct; eid : EntityId; var unit__ref : UnitRef&;

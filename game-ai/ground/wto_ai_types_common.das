@@ -45,10 +45,6 @@ struct public WtoVehicleSpec
   ready : bool = false
   role : int = 0
   hasVertStab : bool = false
-  isLimitedTraverse : bool = false
-  yawLimitDeg : float = 180.0
-  minPitchDeg : float = -8.0
-  maxPitchDeg : float = 22.0
   turretYawSpd : float = 24.0
   turretPitchSpd : float = 8.0
   muzzleSpeedMps : float = 880.0

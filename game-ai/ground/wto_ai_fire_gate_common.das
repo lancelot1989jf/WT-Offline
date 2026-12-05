@@ -186,12 +186,15 @@ def public wto_fire_gate_try_shoot(world : WtoWorldSnap const&; var unit : Unit?
   let speedOk = measuredSpeed <= speedLimit
   let close = distXZ <= WTO_AI_FC_CLOSE_RANGE_M
   let allowErrDeg = clamp(atan2(WTO_AI_FC_CLOSE_HIT_RADIUS_M, max(distXZ, 6.0)) * WTO_RAD_TO_DEG, WTO_AI_FC_BASE_ALIGN_DEG, 2.4)
-  wto_gate_track_aim(now, liveDir - wishDir, slot.perceive.targetEid, aimErrDeg <= allowErrDeg && speedOk, close, fc)
+  let withinTraverse = fc.hullAimTarget == INVALID_ENTITY_ID
+  wto_gate_track_aim(now, liveDir - wishDir, slot.perceive.targetEid, withinTraverse && aimErrDeg <= allowErrDeg && speedOk, close, fc)
 
   let minCadence = slot.spec.isAutocannonBelt ? 0.12 : 0.65
   let reqHold = close ? WTO_AI_FC_CLOSE_SETTLE_HOLD_SEC : WTO_AI_FC_SETTLE_HOLD_SEC
   var deny = WTO_DENY_OK
-  if !fc.gunReady || (now - fc.lastShotAt) < minCadence
+  if !withinTraverse
+    deny = WTO_DENY_TRAVERSE
+  elif !fc.gunReady || (now - fc.lastShotAt) < minCadence
     deny = WTO_DENY_NOT_READY
   elif !speedOk
     deny = WTO_DENY_SPEED
