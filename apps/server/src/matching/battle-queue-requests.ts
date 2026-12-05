@@ -45,7 +45,11 @@ export function battleQueueRequests(deps: BattleQueueDependencies): Array<[strin
     ['wto_battle.start_kivu_playtest', ({ params }, session) => {
       const userId = session.authenticatedUserId();
       if (!kivu || !userId || userId !== deps.kivuPlaytestUserId || kivuStarted) return { available: false };
-      const country = params.country === 'country_ussr' || params.country === 'ussr' ? 'ussr' : 'usa';
+      const { country } = params;
+      if (country !== 'country_usa' && country !== 'country_ussr' && country !== 'usa' && country !== 'ussr') {
+        session.note('rejected: select a Kivu country in the hangar');
+        return { available: true, error: 'BAD_PARAMS' };
+      }
       const result = handleEnqueue({ game_mode_id: kivu.declaration.gameModeId, players: { [userId]: { country } } },
         session, deps, kivu);
       if (!result.error) kivuStarted = true;
