@@ -9,7 +9,8 @@
  * container.aircraftsRepaired{ aname<i>:t cost<i>:i } and container.wpExpensesCompensation:i
  * (userlogviewdata.nut "damaged vehicles", "automatic repair", "expenses compensation").
  */
-import { emptyBlock, setParam, type BlkBlock, type BlkParam } from '@wto/blk';
+import { emptyBlock, findBlock, setParam, type BlkBlock, type BlkParam } from '@wto/blk';
+import { intField, int64Field } from '../profile/blk-fields.ts';
 import { appendUserLog, EULT_SESSION_RESULT } from '../profile/profile-trophies-log.ts';
 import { serverTimeNow, serverTimeToUnixSeconds } from '../profile/server-time.ts';
 import type { DebriefingRow } from './battle-economy.ts';
@@ -17,6 +18,11 @@ import type { BattleRewards, Bonuses } from './battle-rewards.ts';
 import type { ResearchPointsUnit } from './battle-rp-investment.ts';
 import type { AutoRepair, VehicleDamage } from './battle-repair.ts';
 import type { BattleSession } from './battle-session-store.ts';
+
+export function hasBattleResultLog(profile: BlkBlock, roomId: bigint): boolean {
+  return findBlock(profile, 'userlogs')?.blocks.some((log) =>
+    intField(log, 'type') === EULT_SESSION_RESULT && int64Field(log, 'roomId') === roomId) ?? false;
+}
 
 export interface EarnedRpItem {
   readonly unit: string;
@@ -58,6 +64,8 @@ const CONTAINER_OF_ROW: Readonly<Record<DebriefingRow, string | undefined>> = {
   Critical: 'eventCriticalHit',
   Hit: 'eventHit',
   Captures: 'eventCaptureZone',
+  Damage: 'eventDamageZone',
+  Destruction: 'eventDestroyZone',
   // No user log list carries naval damage awards; they show in the debriefing table only.
   AwardDamage: undefined,
 };

@@ -11,6 +11,7 @@ import type { Settings } from '@shared/schemas/settings.ts';
 import { getSettings } from '../config/settings-store.ts';
 import { decalCachePath } from '../install/decals.ts';
 import { canonicalCopyPath, copyPathContains, readInstallRecord } from '../install/install-record.ts';
+import { findBlockingIncompleteUhqPacks } from '../install/uhq-packages.ts';
 import { resolveEnabledModsForLaunch } from '../mods/mods-service.ts';
 import { resourcePaths } from '../resources/resource-paths.ts';
 import { saveBackup } from '../saves/save-archive.ts';
@@ -68,9 +69,13 @@ export function startLaunch(report: LaunchJob['report']): LaunchState {
       case 'launch_server_exited':
         update(job, { phase: 'server-exited', ...context });
         break;
-      default:
-        update(job, { phase: 'failed', error: code, ...context });
+      default: {
+        const errorParams = error instanceof AppError && Object.keys(error.params).length > 0
+          ? { errorParams: { ...error.params } }
+          : {};
+        update(job, { phase: 'failed', error: code, ...errorParams, ...context });
         break;
+      }
     }
   }).finally(() => {
     if (active === job) active = null;
@@ -194,6 +199,11 @@ async function planLaunch(job: LaunchJob, record: InstallRecord, settings: Setti
     throw new AppError(lab ? 'launch_lab_version' : 'launch_stock_version');
   }
   if (games) throw new AppError('launch_game_running');
+  const incompleteUhq = await findBlockingIncompleteUhqPacks(copyPath);
+  if (incompleteUhq.length > 0) {
+    console.warn(`[launch] incomplete optional UHQ pack(s) detected in ${copyPath}: ${incompleteUhq.join(', ')}`);
+    throw new AppError('launch_incomplete_uhq_packs', { packs: incompleteUhq.join(', ') });
+  }
   const { modsDir, enabledMods } = await resolveEnabledModsForLaunch(dataPath, copyVersion);
   const enabledModIds = enabledMods.map((mod) => mod.manifest.id);
   const port = await selectPort(requestedPort);

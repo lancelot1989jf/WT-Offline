@@ -175,7 +175,8 @@ export function evaluateStreaks(definitions: readonly StreakDefinition[], facts:
         for (const time of facts.nuclearStrikes) award(def, time, 1);
         break;
       case 'firstKill': {
-        const first = facts.feed.find((k) => k.killerTeam !== k.victimTeam);
+        // Ignore non-player mission units (air defense SAM/AAA, NPCs) whose HUD feed killer id is -1.
+        const first = facts.feed.find((k) => k.killer >= 0 && k.killerTeam !== k.victimTeam);
         if (first && first.killer === facts.localPlayerId) award(def, first.time, 1);
         break;
       }

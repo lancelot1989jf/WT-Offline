@@ -51,6 +51,14 @@ export {
   type BlkPatchValueInput,
   type BlkPathStep,
 } from './blk-patch.ts';
+export {
+  applyBlkTextPatch,
+  compileBlkText,
+  resolvePackRelativePath,
+  type BlkIncludeResolver,
+  type BlkIncludeTarget,
+  type BlkTextPatchOptions,
+} from './blk-text-patch.ts';
 export { mergeLocalizationCsv } from './csv-patch.ts';
 export { mergeTuningLayer, type TuningListOp } from './tuning-merge.ts';
 export type {

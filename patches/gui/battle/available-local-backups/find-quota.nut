@@ -1,0 +1,1 @@
+let getDailyFreeSparesLeftCount = @() getNumFreeSparesPerDay() - getNumFreeSparesUsed()

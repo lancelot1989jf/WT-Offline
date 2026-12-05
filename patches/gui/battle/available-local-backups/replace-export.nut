@@ -1,0 +1,3 @@
+  getDailyFreeSparesLeftCount
+  canUseOnlyDailyFreeSpares
+  getWtoBackupSource

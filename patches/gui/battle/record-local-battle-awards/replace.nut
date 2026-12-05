@@ -49,18 +49,27 @@ function wtoAppendBattleLog(key, entry) {
 
 function wtoBannerReward(awards, unit, ev) {
   let code = ev?.messageCode ?? -1
+  if (code == EXP_EVENT_INEFFECTIVE_HIT)
+    return { wp = 0, exp = 0 }
   let isCapture = code == EXP_EVENT_CAPTURE_ZONE
+  let isZoneDamage = code == EXP_EVENT_DAMAGE_ZONE
+  let isBombingZone = isZoneDamage || code == EXP_EVENT_DESTROY_ZONE
+  let friendly = (ev?.friendly ?? 0) != 0
+  if (isBombingZone && friendly)
+    return null
+  let isObjective = isCapture || isBombingZone
   let expClass = ev?.expClass ?? ""
-  let group = isCapture ? "own" : (awards?.groups?[expClass] ?? "ground")
+  let group = isCapture ? "own" : isBombingZone ? "ground" : (awards?.groups?[expClass] ?? "ground")
   let baseReward = awards?.vehicles?[unit]?[$"{code}:{group}"]
   if (baseReward == null)
     return null
-  let ai = (isCapture || (ev?.victimIsPlayer ?? 0) != 0) ? 1.0 : awards.aiKillK
-  let slClass = isCapture ? 1.0 : (awards?.slClass?[expClass] ?? 1.0)
-  let rpClass = isCapture ? 1.0 : (awards?.rpClass?[expClass] ?? 1.0)
-  if ((ev?.friendly ?? 0) != 0)
+  let ai = (isObjective || (ev?.victimIsPlayer ?? 0) != 0) ? 1.0 : awards.aiKillK
+  let slClass = isObjective ? 1.0 : (awards?.slClass?[expClass] ?? 1.0)
+  let rpClass = isObjective ? 1.0 : (awards?.rpClass?[expClass] ?? 1.0)
+  if (friendly)
     return { wp = -(baseReward[0] * slClass * ai * awards.friendlyKillPenaltyMul + 0.5).tointeger(), exp = 0 }
-  let count = code == EXP_EVENT_UNIT_DAMAGE ? (ev?.damage ?? 0) : 1
+  let damage = ev?.damage ?? 0
+  let count = isZoneDamage ? damage.tofloat() / awards.zoneHealthScale : code == EXP_EVENT_UNIT_DAMAGE ? damage : 1
   return {
     wp = (baseReward[0] * slClass * ai * count + 0.5).tointeger()
     exp = (baseReward[1] * rpClass * ai * count + 0.5).tointeger()
@@ -73,7 +82,9 @@ function wtoOnLocalMpExpEvent(ev) {
   if (battle == null)
     return
   let wtoMission = require("mission")
-  let unit = ndbTryRead(["wto", "battleLog", "openLife"])?.unit ?? require("unit").get_player_unit_name()
+  let sourceUnit = ev?.unit ?? ""
+  let unit = battle?.awards?.vehicles?[sourceUnit] != null ? sourceUnit
+    : ndbTryRead(["wto", "battleLog", "openLife"])?.unit ?? require("unit").get_player_unit_name()
   let entry = {
     time = wtoMission.get_mission_time()
     unit
@@ -160,6 +171,34 @@ function wtoOnLocalMpNuclearStrike(_ev) {
   wtoSendLiveFact("strike", strike)
 }
 
+function wtoOnLocalMpBackupSpawn(ev) {
+  let { ndbTryRead, ndbWrite } = require("nestdb")
+  let battle = ndbTryRead(["wto", "activeBattle"])
+  // Native UnitInfo::name prefixes ground/naval units (e.g. "tankModels/cn_type_59"); keep the bare unit id.
+  let parts = (ev?.unit ?? "").split("/")
+  let unit = parts.len() > 0 ? parts.top() : ""
+  if (battle?.backups == null || unit == "" || (ev?.backup ?? "") == "")
+    return
+  let slot = ev?.slot ?? -1
+  let spawns = ndbTryRead(["wto", "battleLog", "spares"]) ?? []
+  if (slot < 0 || spawns.findvalue(@(spawn) spawn.slot == slot) != null)
+    return
+  wtoAppendBattleLog("spares", { slot, unit, backup = ev.backup })
+
+  let { DAILY_FREE_SPARE_UID } = require("%scripts/respawn/respawnDailyFreeSpare.nut")
+  if (ev.backup == DAILY_FREE_SPARE_UID) {
+    let path = ["wto", "battleLog", "dailyBackupsUsed"]
+    ndbWrite(path, (ndbTryRead(path) ?? 0) + 1)
+    let { matchingApiFunc } = require("%scripts/matching/api.nut")
+    matchingApiFunc("wto_battle.daily_spare", @(_response) null, { sessionId = battle.sessionId, slot, unit })
+  }
+  else if (ev.backup != "vehicle") {
+    let { markUsedItemCount } = require("%scripts/items/usedItemsInBattle.nut")
+    let { itemType } = require("%scripts/items/itemsConsts.nut")
+    markUsedItemCount(itemType.UNIVERSAL_SPARE, ev.backup)
+  }
+}
+
 function wtoSubscribeBattleAwards() {
   let { g_hud_event_manager } = require("%scripts/hud/hudEventManager.nut")
   g_hud_event_manager.subscribe("wtoLocalMpExpEvent", wtoOnLocalMpExpEvent)
@@ -167,6 +206,7 @@ function wtoSubscribeBattleAwards() {
   g_hud_event_manager.subscribe("LocalPlayerDead", wtoOnLocalPlayerDead)
   g_hud_event_manager.subscribe("HudMessage", wtoOnHudMessage)
   g_hud_event_manager.subscribe("wtoLocalMpNuclearStrike", wtoOnLocalMpNuclearStrike)
+  g_hud_event_manager.subscribe("wtoLocalMpBackupSpawn", wtoOnLocalMpBackupSpawn)
 }
 
 // The local player leaves the battle, after its end (the fade to the debriefing) or from the menu

@@ -8,6 +8,8 @@ interface DataStepProps {
   readonly dataPath: string;
   readonly dataProblem: DataFolderProblem | null;
   readonly decalSource: string | null;
+  readonly decalAutoDetected: boolean;
+  readonly defaultDecalPath?: string | null | undefined;
   readonly steamDataPath: string | null;
   readonly steamDataConfirmed: boolean;
   readonly onSteamDataConfirmed: (confirmed: boolean) => void;
@@ -17,7 +19,19 @@ interface DataStepProps {
 }
 
 /** Step 3: where saves, caches and logs of the offline version are kept. */
-export function DataStep({ dataPath, dataProblem, decalSource, steamDataPath, steamDataConfirmed, onSteamDataConfirmed, onDataPath, onDecalSource, onError }: DataStepProps) {
+export function DataStep({
+  dataPath,
+  dataProblem,
+  decalSource,
+  decalAutoDetected,
+  defaultDecalPath,
+  steamDataPath,
+  steamDataConfirmed,
+  onSteamDataConfirmed,
+  onDataPath,
+  onDecalSource,
+  onError,
+}: DataStepProps) {
   const { t } = useTranslation();
   return (
     <>
@@ -35,9 +49,16 @@ export function DataStep({ dataPath, dataProblem, decalSource, steamDataPath, st
         </Notice>
       )}
       <Row label={t('decals.source')} hint={t('decals.hint')}>
-        <FolderField path={decalSource} dialogTitle={t('decals.choose')} onChosen={onDecalSource} onError={onError} />
+        <FolderField
+          path={decalSource}
+          defaultPath={defaultDecalPath}
+          dialogTitle={t('decals.choose')}
+          onChosen={onDecalSource}
+          onError={onError}
+        />
         {decalSource && <button type="button" className="button" onClick={() => onDecalSource(null)}>{t('decals.useDefault')}</button>}
       </Row>
+      {decalAutoDetected && decalSource && <Notice tone="info">{t('decals.autoDetectedNotice')}</Notice>}
     </>
   );
 }

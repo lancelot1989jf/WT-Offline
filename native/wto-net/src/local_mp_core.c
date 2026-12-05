@@ -139,10 +139,15 @@ static const LocalMpModule MODULES[] = {
     { "local_mp_scores", install_local_mp_score_reader },
     { "local_mp_kills", install_local_mp_kill_hooks },
     { "local_mp_events", install_local_mp_event_hooks },
+    { "local_mp_captures", install_local_mp_capture_hooks },
+    { "local_mp_zones", install_local_mp_zone_hooks },
     { "local_mp_nuke", install_local_mp_nuke_hooks },
     { "local_mp_support", install_local_mp_support_hooks },
     { "local_mp_damage_notifications", install_local_mp_damage_notification_hooks },
+    { "local_mp_hit_feedback", install_local_mp_hit_feedback_hooks },
     { "local_mp_air_events", install_local_mp_air_event_hooks },
+    { "local_mp_ground_ai", install_local_mp_ground_ai_hooks },
+    { "local_mp_air_ai_sync", install_local_mp_air_ai_sync_hooks },
 };
 
 static void use_core_values(void)

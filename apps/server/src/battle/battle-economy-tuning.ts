@@ -16,6 +16,7 @@ export interface BattleEconomyTuning {
   readonly eventScores: Readonly<Record<VictimGroup, Readonly<Record<ScoredEvent, number>>>>;
   readonly captureZoneScore: Readonly<Record<VictimGroup, number>>;
   readonly navalDamageScorePerPoint: number;
+  readonly bombingZone: { readonly damageScore: number; readonly destructionScore: number };
   readonly referenceScore: Readonly<Record<VictimGroup, number>>;
   readonly friendlyKillPenaltyMul: number;
 }
@@ -30,6 +31,7 @@ export function readBattleEconomyTuning(reader: TuningReader): BattleEconomyTuni
     for (const expClass of groups.stringList(group)) victimGroups.set(expClass, group);
   }
   const scores = reader.object('eventScores');
+  const bombingZone = reader.object('bombingZone');
   const perGroup = (key: string, min: number): Record<VictimGroup, number> => {
     const table = reader.object(key);
     return Object.fromEntries(VICTIM_GROUPS.map((group) => [group, table.number(group, { min, max: 100000 })])) as Record<VictimGroup, number>;
@@ -42,6 +44,10 @@ export function readBattleEconomyTuning(reader: TuningReader): BattleEconomyTuni
     })) as Record<VictimGroup, Record<ScoredEvent, number>>,
     captureZoneScore: perGroup('captureZoneScore', 0),
     navalDamageScorePerPoint: reader.number('navalDamageScorePerPoint', { min: 0, max: 100 }),
+    bombingZone: {
+      damageScore: bombingZone.int('damageScore', { min: 0, max: 100000 }),
+      destructionScore: bombingZone.int('destructionScore', { min: 0, max: 100000 }),
+    },
     referenceScore: perGroup('referenceScore', 1),
     friendlyKillPenaltyMul: reader.number('friendlyKillPenaltyMul', { min: 0, max: 100 }),
   };

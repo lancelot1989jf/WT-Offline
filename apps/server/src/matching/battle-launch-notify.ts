@@ -32,10 +32,16 @@ export interface BattleLaunchNotify extends Record<string, unknown> {
   readonly battle: Readonly<Record<string, unknown>>;
 }
 
+export interface BattleBackupAllowance {
+  readonly daily: number;
+  readonly vehicles: Readonly<Record<string, number>>;
+}
+
 export function battleLaunchNotify(
   plan: BattleLaunchPlan,
   awards: BannerParams,
   scores: Readonly<Record<string, number>>,
+  backups?: BattleBackupAllowance,
 ): BattleLaunchNotify {
   return {
     from: 'wto_battle',
@@ -64,6 +70,7 @@ export function battleLaunchNotify(
       ...(plan.selectedSlot ? { selectedSlot: plan.selectedSlot } : {}),
       extraBattleSlots: plan.extraBattleSlots,
       ...(plan.spawnScore ? { spawnScore: plan.spawnScore } : {}),
+      ...(backups ? { backups } : {}),
       awards,
     },
   };

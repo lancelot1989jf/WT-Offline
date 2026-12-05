@@ -35,6 +35,7 @@ import { autoRepairVehicles, damageBattleVehicles, expensesCompensation } from '
 import { appendBattleResultLog, mergeEarnedRpItems } from './battle-result-log.ts';
 import { computeBattleRewards, type VehicleRewards } from './battle-rewards.ts';
 import { investBattleRp, type VehicleRp } from './battle-rp-investment.ts';
+import { consumeBattleSpares } from './battle-spares.ts';
 import { appendStreakLogs } from './battle-streak-log.ts';
 import type { BattleStreaks } from './battle-streaks.ts';
 import type { BattleSession } from './battle-session-store.ts';
@@ -52,6 +53,8 @@ export interface BattleSettlementDeps {
   readonly streaks: BattleStreaks;
   readonly items: ItemCatalogue;
   readonly repair: RepairRules;
+  /** Optional hook receiving total base (unboosted) vehicle RP earned in the battle. */
+  readonly onBattleRpEarned?: ((baseVehicleRp: number, nowSec: number) => void) | undefined;
 }
 
 const REPAIR_MODE: Readonly<Record<ModeDifficulty, RepairMode>> = { arcade: 'Arcade', realistic: 'Historical', simulator: 'Simulation' };
@@ -64,6 +67,7 @@ export function settleBattle(profile: BlkBlock, report: BattleReport, session: B
   const premiumAccount = remainingPremiumDays(profile, now) > 0;
   const rewards = computeBattleRewards(report, deps.economy, {
     difficulty,
+    modeName: session.modeName,
     economicName: session.economicName,
     premiumAccount,
     hasTalisman: (vehicle) => deps.economy.isPremiumVehicle(vehicle) || ownsModification(profile, vehicle, TALISMAN),
@@ -85,12 +89,15 @@ export function settleBattle(profile: BlkBlock, report: BattleReport, session: B
     if (crew && vehicle.expTotal > 0) addEarnedSkillPoints(crew, vehicle.expTotal * crewExpMul);
   }
   const weaponRefillSl = refillOwnedEquipment(profile, deps.equipment);
-  const research = investBattleRp(profile, rewards.vehicles.map(vehicleRpOf), {
+  const vehicleRps = rewards.vehicles.map(vehicleRpOf);
+  const research = investBattleRp(profile, vehicleRps, {
     country: session.country,
     requiredClass: session.requiredClass,
     difficulty,
     nowUnixSec: log.timeSec,
   }, deps);
+  const baseVehicleRp = vehicleRps.reduce((sum, vehicle) => sum + Math.max(0, vehicle.noBonusExp), 0);
+  if (baseVehicleRp > 0) deps.onBattleRpEarned?.(baseVehicleRp, log.timeSec);
   recordBoosterUses(profile, boosters.uses, log);
   const wager = activeWager(profile, deps.items);
   const wagerOutcome = wager && wagerBattle(wager.wager, wager.state, {
@@ -120,13 +127,14 @@ export function settleBattle(profile: BlkBlock, report: BattleReport, session: B
   if (compensation > 0) addSilverLions(profile, compensation);
 
   const debriefing = debriefingTable('wtoDebriefing', rewards, research, unlocks, compensation);
+  const usedSpares = consumeBattleSpares(profile, session, report.spareSpawns, deps.items, deps.research.techTree);
   appendStreakLogs(profile, session, streaks);
   appendBattleResultLog(profile, session, {
     country: session.country.startsWith('country_') ? session.country : `country_${session.country}`,
     rewards,
     unlocksWp: unlocks.wp,
     weaponRefillSl,
-    usedSpares: report.usedSpares,
+    usedSpares,
     rpItems: mergeEarnedRpItems(research.rpItems),
     researchUnits: research.units,
     affectedBoosters: boosters.applied.map((booster) => booster.id),

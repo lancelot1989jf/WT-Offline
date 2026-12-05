@@ -11,5 +11,6 @@ export { editSaveAccount, editSaveCurrencies, listSaveSummaries, readSaveDetails
 export { listSaveAvatars, readSaveAvatar } from './saves/save-avatars.ts';
 export { importOfficialBackup, previewOfficialBackup } from './saves/import/official-backup.ts';
 export { prepareTransferredProfile } from './saves/transferred-profile.ts';
-export { readLauncherTuning, writeLauncherTuning, type LauncherTuningPatch } from './tuning/launcher-tuning.ts';
+export { loadGroundAiTuning, type GroundAiTuning } from './tuning/ground-ai-tuning.ts';
+export { readLauncherTuning, writeLauncherTuning, type GroundAiTuningPatch, type LauncherTuningPatch } from './tuning/launcher-tuning.ts';
 export { multiVehiclePackIds } from './store/store-pack-ids.ts';

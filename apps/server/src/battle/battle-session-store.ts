@@ -24,6 +24,8 @@ export interface BattleSession {
   readonly missionLocName?: string;
   readonly country: string;
   readonly startedAtSec: number;
+  /** Owned lineup slots that may use a backup in this session. Filled when launch is sent. */
+  spareSlots?: ReadonlyMap<number, string>;
   settled: boolean;
 }
 

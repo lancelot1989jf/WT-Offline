@@ -20,13 +20,46 @@ export function CopySummary({ record, supportedVersions, onShowFeatures, onReloc
   const { t, i18n } = useTranslation();
   const [name, setName] = useState(record.name);
   const [importing, setImporting] = useState(false);
+  const [detectedSourceDecals, setDetectedSourceDecals] = useState<string | null>(null);
   useEffect(() => setName(record.name), [record.id, record.name]);
+  // Read-only probe of the copy's registered online source for a usable decal cache.
+  useEffect(() => {
+    setDetectedSourceDecals(null);
+    if (!record.sourcePath) return;
+    let current = true;
+    ipcInvoke('decals:detectSource', { path: record.sourcePath })
+      .then(({ path }) => {
+        if (current) setDetectedSourceDecals(path);
+      })
+      .catch(() => {
+        if (current) setDetectedSourceDecals(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [record.id, record.sourcePath]);
   const missing = missingFeatures(record).length;
   const verified = isVerified(record.gameVersion, supportedVersions);
+  const importFromSource = async (): Promise<void> => {
+    if (!detectedSourceDecals) return;
+    setImporting(true);
+    try {
+      await ipcInvoke('copies:setDecalSource', { id: record.id, path: detectedSourceDecals });
+    } catch (error) {
+      onError(error);
+    } finally {
+      setImporting(false);
+    }
+  };
   const applyDecals = async (chooseFolder: boolean): Promise<void> => {
     setImporting(true);
     try {
-      const path = chooseFolder ? (await ipcInvoke('dialog:pickFolder', { title: t('decals.choose') })).path : null;
+      const path = chooseFolder
+        ? (await ipcInvoke('dialog:pickFolder', {
+            title: t('decals.choose'),
+            ...(record.sourcePath ? { defaultPath: record.sourcePath } : {}),
+          })).path
+        : null;
       if (chooseFolder && path === null) return;
       await ipcInvoke('copies:setDecalSource', { id: record.id, path });
     } catch (error) {
@@ -71,6 +104,11 @@ export function CopySummary({ record, supportedVersions, onShowFeatures, onReloc
       <Row label={t('copies.summary.data')} hint={t('copies.summary.dataHint')}>{folder(record.dataPath)}</Row>
       <Row label={t('decals.source')} hint={t('decals.hint')}>
         <span>{t(importing ? 'decals.importing' : record.decalCacheId ? 'decals.imported' : 'decals.default')}</span>
+        {detectedSourceDecals && (
+          <button type="button" className="button" disabled={importing} onClick={() => { void importFromSource(); }}>
+            {t('decals.importFromSource')}
+          </button>
+        )}
         <button type="button" className="button" disabled={importing} onClick={() => { void applyDecals(true); }}>
           {t('decals.choose')}
         </button>

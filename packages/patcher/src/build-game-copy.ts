@@ -16,6 +16,14 @@ import { rebuildCharPack, type CharPackResult } from './char-pack.ts';
 import { blockingFailures } from './essential-features.ts';
 import { patchExecutableWithMods, type ModExePatchFailure } from './executable.ts';
 import { GAME_FILES } from './game-copy.ts';
+import {
+  GAME_PACK_FILE,
+  rebuildGamePack,
+  validateGroundAiGamePack,
+  type GamePackResult,
+  type GroundAiBuildInputs,
+} from './ground-ai/game-pack.ts';
+import { groundAiOwnsMovement, isGroundAiActive } from './ground-ai/ground-ai-config.ts';
 import { rebuildGuiPack } from './gui-pack.ts';
 import { rebuildMainPack } from './main-pack.ts';
 import { collectModAddonMounts, type ModAddonMount } from './mods/addon-register.ts';
@@ -53,12 +61,18 @@ export interface GameCopyInputs {
   readonly placeholderDecals: boolean;
   /** Real dldata/downloadable_decals.blk and downloadable_skins.blk extracted from the player's cache. */
   readonly decalIndexFiles?: readonly AddedFile[];
+  /** Optional player decal cache folder used to filter cached .ddsx textures when embedding indexes. */
+  readonly decalCache?: string;
+  /** Optional pre-scanned set of cached .ddsx relative paths ("<first2>/<rest>.ddsx", lowercased). */
+  readonly cachedDdsx?: ReadonlySet<string>;
   /** Whether wto_ws.dll writes win64/wto_ws.log; defaults to true. */
   readonly hookLogging?: boolean;
   /** Ordered list of enabled additive mods to overlay onto this build. */
   readonly mods?: readonly DiscoveredMod[];
-  /** Stock bytes of optional packs (lang/mis/game/ui/*) touched by enabled mods. */
+  /** Stock bytes of optional packs (lang/mis/game/ui/*) touched by enabled mods or ground AI. */
   readonly extraStockPacks?: Partial<Record<ModdableClientPack, Uint8Array>>;
+  /** Optional modular ground AI scripts and tuning compiled into `game.vromfs.bin` when active. */
+  readonly groundAi?: GroundAiBuildInputs;
 }
 
 /** One file of the game copy, by its path relative to the copy folder. */
@@ -96,6 +110,8 @@ export interface GameCopyBuild {
   readonly engineAddresses: readonly AddressChange[];
   /** Store bundle GUIDs registered in config/gui.blk. */
   readonly bundleGuids: number;
+  /** Injected ground AI modules when `groundAi` is active; undefined when stock AI is kept. */
+  readonly gamePack?: Omit<GamePackResult, 'pack'>;
   /** Details of additive mod overlays applied during this build. */
   readonly mods: ModBuildReport;
 }
@@ -114,12 +130,61 @@ export function buildGameCopy(inputs: GameCopyInputs): GameCopyBuild {
   const folders = patchSetFolders(inputs.patches);
   const enabledMods = inputs.mods ?? [];
   const packOverlays: PackOverlayReport[] = [];
+  const groundAiActive = inputs.groundAi !== undefined && isGroundAiActive(inputs.groundAi.config);
 
   const executable = patchExecutableWithMods(inputs.stock.executable, folders.exe, enabledMods);
   const stockImage = new PeImage(inputs.stock.executable);
-  const native = resolveNativeModules(stockImage, loadNativeModules(folders.native));
+  const customGroundDrive = groundAiActive && inputs.groundAi !== undefined && groundAiOwnsMovement(inputs.groundAi.config) &&
+    inputs.groundAi.config.navigation.driveMode === 'vehicle_phys';
+  const nativeDefinitions = loadNativeModules(folders.native)
+    .filter((module) => customGroundDrive || module.module !== 'local_mp_ground_ai');
+  const native = resolveNativeModules(stockImage, nativeDefinitions);
+  const core = buildCorePacks(inputs, endpoint, folders.gui, enabledMods, packOverlays);
 
-  const coreGuiPack = rebuildGuiPack(inputs.stock.guiPack, endpoint, folders.gui);
+  const executableFolder = dirname(GAME_FILES.executable);
+  const hookSettings = networkHookSettings(endpoint, stockImage, native.values, {
+    loggingEnabled: inputs.hookLogging ?? true,
+  });
+  const files: GameCopyFile[] = [
+    { path: GAME_FILES.charPack, content: core.charPack },
+    { path: GAME_FILES.mainPack, content: core.mainPack },
+    { path: GAME_FILES.guiPack, content: core.guiPack },
+    { path: GAME_FILES.executable, content: executable.executable },
+    { path: join(executableFolder, NETWORK_HOOK_LIBRARY), content: inputs.networkHookLibrary },
+    { path: join(executableFolder, hookSettings.name), content: hookSettings.content },
+  ];
+
+  const gamePackReport = appendOptionalPackFiles(files, packOverlays, inputs, enabledMods, groundAiActive);
+  const failures = [...executable.plan.failures, ...core.guiFailures, ...native.failures];
+  return {
+    files,
+    endpoint,
+    exePatches: { applied: executable.plan.writes.map((write) => ({ patchId: write.patchId, rva: write.rva })), failures: executable.plan.failures },
+    guiPatches: { applied: core.appliedGuiPatches, failures: core.guiFailures },
+    nativeModules: { available: [...native.available.keys()], failures: native.failures },
+    blocking: blockingFailures(failures),
+    charPack: core.charReport,
+    engineAddresses: core.engineAddresses,
+    bundleGuids: core.bundleCount,
+    ...(gamePackReport ? { gamePack: gamePackReport } : {}),
+    mods: {
+      enabledModIds: enabledMods.map((mod) => mod.manifest.id),
+      packOverlays,
+      addonMounts: core.addonMounts,
+      guiPatches: { applied: core.modGuiApplied, failures: core.modGuiFailures },
+      exePatches: { applied: executable.modApplied, failures: executable.modFailures },
+    },
+  };
+}
+
+function buildCorePacks(
+  inputs: GameCopyInputs,
+  endpoint: LocalEndpoint,
+  guiPatchFolder: string,
+  enabledMods: readonly DiscoveredMod[],
+  packOverlays: PackOverlayReport[],
+) {
+  const coreGuiPack = rebuildGuiPack(inputs.stock.guiPack, endpoint, guiPatchFolder);
   const appliedGuiPatches = coreGuiPack.applied.map((item) => item.patch.id);
   const guiPackFileOverlay = applyModPackOverlays(coreGuiPack.pack, 'gui.vromfs.bin', enabledMods);
   if (guiPackFileOverlay.report.operationsApplied > 0) packOverlays.push(guiPackFileOverlay.report);
@@ -130,13 +195,13 @@ export function buildGameCopy(inputs: GameCopyInputs): GameCopyBuild {
   const { pack: coreCharPack, ...charReport } = rebuildCharPack(inputs.stock.charPack, endpoint, {
     placeholderDecals: inputs.placeholderDecals,
     ...(inputs.decalIndexFiles ? { decalIndexFiles: inputs.decalIndexFiles } : {}),
+    ...(inputs.decalCache ? { decalCache: inputs.decalCache } : {}),
+    ...(inputs.cachedDdsx ? { cachedDdsx: inputs.cachedDdsx } : {}),
     localRegistration,
   });
   const charOverlay = applyModPackOverlays(coreCharPack, 'char.vromfs.bin', enabledMods);
   if (charOverlay.report.operationsApplied > 0) packOverlays.push(charOverlay.report);
 
-  // Derive store bundle GUIDs from the mod-overlaid charPack so newly added mod gift vehicles
-  // automatically receive deterministic offline store bundle GUIDs.
   const bundles = offlinePackBundleGuids(charOverlay.pack, inputs.multiVehiclePackIds);
   const addonMounts = collectModAddonMounts(enabledMods);
   const coreMainPack = rebuildMainPack(
@@ -148,22 +213,47 @@ export function buildGameCopy(inputs: GameCopyInputs): GameCopyBuild {
   const mainOverlay = applyModPackOverlays(coreMainPack.pack, 'aces.vromfs.bin', enabledMods);
   if (mainOverlay.report.operationsApplied > 0) packOverlays.push(mainOverlay.report);
 
-  const executableFolder = dirname(GAME_FILES.executable);
-  const hookSettings = networkHookSettings(endpoint, stockImage, native.values, {
-    loggingEnabled: inputs.hookLogging ?? true,
-  });
-  const files: GameCopyFile[] = [
-    { path: GAME_FILES.charPack, content: charOverlay.pack },
-    { path: GAME_FILES.mainPack, content: mainOverlay.pack },
-    { path: GAME_FILES.guiPack, content: modGuiResult.pack },
-    { path: GAME_FILES.executable, content: executable.executable },
-    { path: join(executableFolder, NETWORK_HOOK_LIBRARY), content: inputs.networkHookLibrary },
-    { path: join(executableFolder, hookSettings.name), content: hookSettings.content },
-  ];
+  return {
+    charPack: charOverlay.pack,
+    mainPack: mainOverlay.pack,
+    guiPack: modGuiResult.pack,
+    charReport,
+    appliedGuiPatches,
+    guiFailures: coreGuiPack.failures,
+    modGuiApplied: modGuiResult.applied,
+    modGuiFailures: modGuiResult.failures,
+    engineAddresses: coreMainPack.addresses,
+    bundleCount: bundles.length,
+    addonMounts,
+  };
+}
 
-  // Rebuild any optional client packs (lang, mis, game, ui/atlases, ui/images) touched by enabled mods.
+function appendOptionalPackFiles(
+  files: GameCopyFile[],
+  packOverlays: PackOverlayReport[],
+  inputs: GameCopyInputs,
+  enabledMods: readonly DiscoveredMod[],
+  groundAiActive: boolean,
+): Omit<GamePackResult, 'pack'> | undefined {
+  let gamePackReport: Omit<GamePackResult, 'pack'> | undefined;
+  if (groundAiActive && inputs.groundAi) {
+    const stockGameBytes = inputs.extraStockPacks?.[GAME_PACK_FILE];
+    if (!stockGameBytes) {
+      throw new Error(`ground AI requires stock pack "${GAME_PACK_FILE}" in extraStockPacks`);
+    }
+    const { pack: aiGamePack, ...report } = rebuildGamePack(stockGameBytes, inputs.groundAi);
+    const overlay = applyModPackOverlays(aiGamePack, GAME_PACK_FILE, enabledMods);
+    if (overlay.report.operationsApplied > 0) {
+      validateGroundAiGamePack(overlay.pack, report.modules);
+      packOverlays.push(overlay.report);
+    }
+    files.push({ path: GAME_PACK_FILE, content: overlay.pack });
+    gamePackReport = report;
+  }
+
   for (const pack of touchedClientPacks(enabledMods)) {
     if (CORE_BUILD_PACKS.has(pack)) continue;
+    if (groundAiActive && pack === GAME_PACK_FILE) continue;
     const stockBytes = inputs.extraStockPacks?.[pack];
     if (!stockBytes) {
       throw new Error(`mod overlay requires stock pack "${pack}" in extraStockPacks`);
@@ -174,24 +264,5 @@ export function buildGameCopy(inputs: GameCopyInputs): GameCopyBuild {
       files.push({ path: join(...pack.split('/')), content: overlay.pack });
     }
   }
-
-  const failures = [...executable.plan.failures, ...coreGuiPack.failures, ...native.failures];
-  return {
-    files,
-    endpoint,
-    exePatches: { applied: executable.plan.writes.map((write) => ({ patchId: write.patchId, rva: write.rva })), failures: executable.plan.failures },
-    guiPatches: { applied: appliedGuiPatches, failures: coreGuiPack.failures },
-    nativeModules: { available: [...native.available.keys()], failures: native.failures },
-    blocking: blockingFailures(failures),
-    charPack: charReport,
-    engineAddresses: coreMainPack.addresses,
-    bundleGuids: bundles.length,
-    mods: {
-      enabledModIds: enabledMods.map((mod) => mod.manifest.id),
-      packOverlays,
-      addonMounts,
-      guiPatches: { applied: modGuiResult.applied, failures: modGuiResult.failures },
-      exePatches: { applied: executable.modApplied, failures: executable.modFailures },
-    },
-  };
+  return gamePackReport;
 }

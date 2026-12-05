@@ -1,20 +1,22 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { InstallRecord } from '@shared/schemas/install.ts';
-import { AUTO_TARGET_PICKS, TuningPatchSchema, type TuningValues, type TuningView } from '@shared/schemas/tuning.ts';
+import { AUTO_TARGET_PICKS, TuningPatchSchema, type TuningPatch, type TuningValues, type TuningView } from '@shared/schemas/tuning.ts';
 import { Row } from '../../components/Row.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { ipcInvoke } from '../../ipc.ts';
 import type { TuningSection } from '../../shell/navigation.ts';
+import { BotTuningPanel } from './BotTuningPanel.tsx';
 
-type Field = keyof TuningValues;
+type SimpleSection = Exclude<TuningSection, 'bots'>;
+type Field = Exclude<keyof TuningValues, 'groundAi'>;
 type Draft = Partial<Record<Field, string | boolean>>;
 const fields = {
   rewards: ['rewardMultiplierSilverLions', 'rewardMultiplierResearchPoints', 'friendlyKillPenaltyMul'],
-  battle: ['maxPlayers', 'smallTeamsMaxPlayers', 'brSpreadMrank', 'subModeChance', 'tankBotRespawns', 'airBotRespawns', 'strikeUcavSpawnScore', 'nuclearEscalationStrategicBombers'],
+  battle: ['maxPlayers', 'smallTeamsMaxPlayers', 'brSpreadMrank', 'subModeChance', 'strikeUcavSpawnScore', 'nuclearEscalationStrategicBombers'],
   newProfile: ['silverLions', 'goldenEagles'],
   research: ['preferLineSuccessor', 'autoTargetPick'],
-} as const satisfies Record<TuningSection, readonly Field[]>;
+} as const satisfies Record<SimpleSection, readonly Field[]>;
 
 interface Props {
   readonly copy: InstallRecord;
@@ -34,7 +36,6 @@ export function TuningPage({ copy, section, onError }: Props) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<'invalid' | 'saved' | null>(null);
   const title = t(`tuning.sections.${section}`);
-  const sectionFields: readonly Field[] = fields[section];
 
   useEffect(() => {
     let mounted = true;
@@ -46,6 +47,30 @@ export function TuningPage({ copy, section, onError }: Props) {
 
   if (!data) return <Sheet title={title} aside={copy.name}><p className="lead">{t('tuning.loading')}</p></Sheet>;
   const loaded = data;
+
+  const savePatch = async (patch: TuningPatch): Promise<void> => {
+    setSaving(true);
+    try {
+      const next = await ipcInvoke('tuning:update', { copyId: copy.id, patch });
+      setData(next);
+    } catch (error) {
+      onError(error);
+      throw error;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (section === 'bots') {
+    return (
+      <Sheet title={title} aside={copy.name} foot={t('tuning.nextLaunch')}>
+        <p className="small">{t('tuning.shared')}</p>
+        <BotTuningPanel data={loaded} saving={saving} onSave={savePatch} />
+      </Sheet>
+    );
+  }
+
+  const sectionFields: readonly Field[] = fields[section];
   const format = new Intl.NumberFormat(i18n.language);
   const set = (field: Field, value: string | boolean): void => {
     setMessage(null);
@@ -110,13 +135,11 @@ export function TuningPage({ copy, section, onError }: Props) {
       setMessage('invalid');
       return;
     }
-    setSaving(true);
     setMessage(null);
-    ipcInvoke('tuning:update', { copyId: copy.id, patch: result.data }).then((next) => {
-      setData(next);
+    savePatch(result.data).then(() => {
       setDraft({});
       setMessage('saved');
-    }).catch(onError).finally(() => setSaving(false));
+    }).catch(() => undefined);
   };
 
   return (

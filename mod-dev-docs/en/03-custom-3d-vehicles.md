@@ -44,9 +44,9 @@ mods/demo-new-mbt/
       │     └─ us_mbt_demo.blk             # ② Physics, armor, turret & weapons (text BLK compiles automatically)
       ├─ char.vromfs.bin/
       │  └─ config/
-      │     ├─ wpcost.blk.patch.jsonc      # ③ Price, RP, BR & modifications (fastest via cloneBlock)
-      │     ├─ shop.blk.patch.jsonc        # ④ Tech-tree column & position
-      │     └─ unittags.blk.patch.jsonc    # ④ Unit class, hangar slot, test-drive mission & tags
+      │     ├─ wpcost.blk.patch.blk        # ③ Price, RP, BR & modifications (fastest via @clone:; .patch.jsonc also supported)
+      │     ├─ shop.blk.patch.blk          # ④ Tech-tree column & position
+      │     └─ unittags.blk.patch.blk      # ④ Unit class, hangar slot, test-drive mission & tags
       ├─ lang.vromfs.bin/
       │  └─ lang/
       │     └─ units.csv.patch.csv         # ⑤ Localized names (_shop, _0, _1, _2)
@@ -68,7 +68,7 @@ mods/demo-new-mbt/
 
 ## 3. Regular Tech-Tree Vehicles vs `gift` Store Packs (& AI Bot Pool Rules)
 
-In `wpcost.blk.patch.jsonc` and `shop.blk.patch.jsonc`, you can wire your custom vehicle either as a **regular Silver Lions researchable vehicle** or as a **local web store pack vehicle**:
+In `wpcost.blk.patch.blk` and `shop.blk.patch.blk` (or `.patch.jsonc`), you can wire your custom vehicle either as a **regular Silver Lions researchable vehicle** or as a **local web store pack vehicle**:
 
 ### Option A: Regular Silver Lions Tech-Tree Vehicle (Recommended If You Want AI Bots to Drive It)
 

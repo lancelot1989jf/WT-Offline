@@ -1,0 +1,17 @@
+// Offer backups on a consumed LocalMP lineup slot when a daily, attached or universal spare is available.
+// The game reads slot masks in process. The local service sends the account's quota and balances at launch.
+// Without this bridge, a consumed slot with only attached backups can be unavailable.
+{
+  "id": "battle/available-local-backups",
+  "title": "Use the local account's backup availability in battle",
+  "features": ["K-Spawn score and respawns"],
+  "variants": [{
+    "written_for": "2.61.0.37",
+    "file": "scripts/respawn/respawnstate.nut",
+    "edits": [
+      { "find": "find-quota.nut", "replace": "replace-quota.nut" },
+      { "find": "find-availability.nut", "replace": "replace-availability.nut" },
+      { "find": "find-export.nut", "replace": "replace-export.nut" }
+    ]
+  }]
+}

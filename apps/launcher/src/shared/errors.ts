@@ -45,6 +45,8 @@ export const APP_ERROR_CODES = [
   'maintenance_busy',
   'maintenance_location',
   'maintenance_no_update',
+  'maintenance_source_invalid',
+  'maintenance_source_overlap',
   'maintenance_cancelled',
   'maintenance_failed',
   'maintenance_source_changed',
@@ -74,6 +76,8 @@ export const APP_ERROR_CODES = [
   'launch_game_failed',
   /** Core files built for the launch (aces.exe, wto_ws.dll, wto_ws.cfg) are missing or unreadable. */
   'launch_game_files_missing',
+  /** Optional UHQ texture packs have a mounted header without completed files (params: packs). */
+  'launch_incomplete_uhq_packs',
   /** A folder the player chose does not exist or cannot be read (params: path). */
   'folder_unreadable',
   /** The chosen folder lacks the files of a War Thunder installation (params: path). */

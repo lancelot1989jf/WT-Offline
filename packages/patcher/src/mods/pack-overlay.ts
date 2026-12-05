@@ -7,9 +7,14 @@ import { join } from 'node:path';
 import { decodeBlk, encodeBlk, isBinaryBlk, parseBlkText, parseSharedNameMap } from '@wto/blk';
 import {
   applyBlkPatch,
+  applyBlkTextPatch,
+  compileBlkText,
   mergeLocalizationCsv,
   parseBlkPatchDocument,
+  resolvePackRelativePath,
+  type BlkIncludeResolver,
   type DiscoveredMod,
+  type ModPackOperation,
   type ModdableClientPack,
 } from '@wto/mods';
 import { getFile, NAME_MAP_PATH, putFile, readArchive, writeArchive, type Archive } from '@wto/vromfs';
@@ -24,12 +29,14 @@ export function applyModPackOverlays(
   packName: ModdableClientPack,
   mods: readonly DiscoveredMod[],
 ): { readonly pack: Uint8Array; readonly report: PackOverlayReport } {
-  const relevant = mods.flatMap((mod) =>
-    mod.content.packOperations
-      .filter((op) => op.pack === packName)
-      .map((op) => ({ mod, op })),
-  );
-  if (relevant.length === 0) {
+  const relevantMods = mods
+    .map((mod) => ({
+      mod,
+      ops: mod.content.packOperations.filter((op) => op.pack === packName),
+    }))
+    .filter((entry) => entry.ops.length > 0);
+  const totalOps = relevantMods.reduce((sum, entry) => sum + entry.ops.length, 0);
+  if (totalOps === 0) {
     return { pack: basePack, report: { pack: packName, operationsApplied: 0 } };
   }
 
@@ -39,52 +46,134 @@ export function applyModPackOverlays(
     ? parseSharedNameMap(getFile(archive, NAME_MAP_PATH), dictionary).names
     : [];
 
-  for (const { mod, op } of relevant) {
-    const sourcePath = join(mod.rootDir, ...op.sourceRelativePath.split('/'));
-    const where = `mod "${mod.manifest.id}" (${op.sourceRelativePath})`;
-    switch (op.action) {
-      case 'blk-patch': {
-        const resolvedPath = findArchivePath(archive, op.targetPath);
-        if (!resolvedPath) {
-          throw new Error(`${where}: target BLK "${op.targetPath}" not found in ${packName}`);
-        }
-        const raw = getFile(archive, resolvedPath);
-        const root = isBinaryBlk(raw)
-          ? decodeBlk(raw, { names, dictionary })
-          : parseBlkText(Buffer.from(raw).toString('utf8'));
-        const patch = parseBlkPatchDocument(readFileSync(sourcePath, 'utf8'), where);
-        applyBlkPatch(root, patch, where);
-        putFile(archive, resolvedPath, encodeBlk(root));
-        break;
+  for (const { mod, ops } of relevantMods) {
+    const pendingModFiles = new Map<string, ModPackOperation>();
+    for (const op of ops) {
+      if (op.action === 'file') {
+        pendingModFiles.set(op.targetPath.toLowerCase(), op);
       }
-      case 'csv-patch': {
-        const resolvedPath = findArchivePath(archive, op.targetPath);
-        if (!resolvedPath) {
-          throw new Error(`${where}: target CSV "${op.targetPath}" not found in ${packName}`);
+    }
+
+    for (const op of ops) {
+      const sourcePath = join(mod.rootDir, ...op.sourceRelativePath.split('/'));
+      const where = `mod "${mod.manifest.id}" (${op.sourceRelativePath})`;
+      const currentTargetKey = op.targetPath.toLowerCase();
+      const resolveInclude = createArchiveIncludeResolver({
+        archive,
+        names,
+        dictionary,
+        mod,
+        pendingModFiles,
+        currentTargetKey: op.action === 'file' ? currentTargetKey : undefined,
+        where,
+      });
+
+      switch (op.action) {
+        case 'blk-patch': {
+          const resolvedPath = findArchivePath(archive, op.targetPath);
+          if (!resolvedPath) {
+            throw new Error(`${where}: target BLK "${op.targetPath}" not found in ${packName}`);
+          }
+          const raw = getFile(archive, resolvedPath);
+          const root = isBinaryBlk(raw)
+            ? decodeBlk(raw, { names, dictionary })
+            : parseBlkText(Buffer.from(raw).toString('utf8'));
+          const patchText = readFileSync(sourcePath, 'utf8');
+          if (op.sourceRelativePath.toLowerCase().endsWith('.patch.blk')) {
+            applyBlkTextPatch(root, patchText, {
+              where,
+              sourcePath: `${resolvedPath}.patch.blk`,
+              resolveInclude,
+            });
+          } else {
+            const patch = parseBlkPatchDocument(patchText, where);
+            applyBlkPatch(root, patch, where);
+          }
+          putFile(archive, resolvedPath, encodeBlk(root));
+          break;
         }
-        const baseText = Buffer.from(getFile(archive, resolvedPath)).toString('utf8');
-        const patchText = readFileSync(sourcePath, 'utf8');
-        const merged = mergeLocalizationCsv(baseText, patchText);
-        putFile(archive, resolvedPath, Buffer.from(merged, 'utf8'));
-        break;
-      }
-      case 'file': {
-        const bytes = readFileSync(sourcePath);
-        const resolvedPath = findArchivePath(archive, op.targetPath) ?? op.targetPath;
-        if (op.targetPath.toLowerCase().endsWith('.blk') && !isBinaryBlk(bytes)) {
-          const parsed = parseBlkText(bytes.toString('utf8'));
-          putFile(archive, resolvedPath, encodeBlk(parsed));
-        } else {
-          putFile(archive, resolvedPath, bytes);
+        case 'csv-patch': {
+          const resolvedPath = findArchivePath(archive, op.targetPath);
+          if (!resolvedPath) {
+            throw new Error(`${where}: target CSV "${op.targetPath}" not found in ${packName}`);
+          }
+          const baseText = Buffer.from(getFile(archive, resolvedPath)).toString('utf8');
+          const patchText = readFileSync(sourcePath, 'utf8');
+          const merged = mergeLocalizationCsv(baseText, patchText);
+          putFile(archive, resolvedPath, Buffer.from(merged, 'utf8'));
+          break;
         }
-        break;
+        case 'file': {
+          const bytes = readFileSync(sourcePath);
+          const resolvedPath = findArchivePath(archive, op.targetPath) ?? op.targetPath;
+          if (op.targetPath.toLowerCase().endsWith('.blk') && !isBinaryBlk(bytes)) {
+            const compiled = compileBlkText(bytes.toString('utf8'), {
+              where,
+              sourcePath: resolvedPath,
+              resolveInclude,
+            });
+            putFile(archive, resolvedPath, encodeBlk(compiled));
+          } else {
+            putFile(archive, resolvedPath, bytes);
+          }
+          pendingModFiles.delete(currentTargetKey);
+          break;
+        }
       }
     }
   }
 
   return {
     pack: writeArchive(archive),
-    report: { pack: packName, operationsApplied: relevant.length },
+    report: { pack: packName, operationsApplied: totalOps },
+  };
+}
+
+function createArchiveIncludeResolver(params: {
+  readonly archive: Archive;
+  readonly names: readonly string[];
+  readonly dictionary: Uint8Array | undefined;
+  readonly mod: DiscoveredMod;
+  readonly pendingModFiles: ReadonlyMap<string, ModPackOperation>;
+  readonly currentTargetKey: string | undefined;
+  readonly where: string;
+}): BlkIncludeResolver {
+  return (includePath, fromPath) => {
+    const resolvedTarget = resolvePackRelativePath(fromPath, includePath, params.where);
+    const key = resolvedTarget.toLowerCase();
+
+    // Allow intra-mod includes regardless of alphabetical filename order, without self-including.
+    if (key !== params.currentTargetKey) {
+      const pendingOp = params.pendingModFiles.get(key);
+      if (pendingOp) {
+        const pendingDiskPath = join(params.mod.rootDir, ...pendingOp.sourceRelativePath.split('/'));
+        const bytes = readFileSync(pendingDiskPath);
+        if (isBinaryBlk(bytes)) {
+          return {
+            resolvedPath: pendingOp.targetPath,
+            content: { kind: 'block', block: decodeBlk(bytes, { names: params.names, dictionary: params.dictionary }) },
+          };
+        }
+        return {
+          resolvedPath: pendingOp.targetPath,
+          content: { kind: 'text', text: bytes.toString('utf8') },
+        };
+      }
+    }
+
+    const archivePath = findArchivePath(params.archive, resolvedTarget);
+    if (!archivePath) return undefined;
+    const raw = getFile(params.archive, archivePath);
+    if (isBinaryBlk(raw)) {
+      return {
+        resolvedPath: archivePath,
+        content: { kind: 'block', block: decodeBlk(raw, { names: params.names, dictionary: params.dictionary }) },
+      };
+    }
+    return {
+      resolvedPath: archivePath,
+      content: { kind: 'text', text: Buffer.from(raw).toString('utf8') },
+    };
   };
 }
 

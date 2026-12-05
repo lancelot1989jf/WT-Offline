@@ -6,12 +6,14 @@
 import type { BattleSettlementContext } from '@wto/mods';
 import type { AccountStore } from '../../accounts/account-store.ts';
 import { parseBattleReport } from '../../battle/battle-report.ts';
+import { hasBattleResultLog } from '../../battle/battle-result-log.ts';
 import type { BattleSessionStore } from '../../battle/battle-session-store.ts';
 import { settleBattle, type BattleSettlementDeps } from '../../battle/battle-settlement.ts';
 import type { BattleEconomy } from '../../battle/battle-economy.ts';
 import type { BattleStreaks } from '../../battle/battle-streaks.ts';
 import { withoutSupportPlanes } from '../../battle/battle-support-planes.ts';
 import type { CrewSkillCatalogue } from '../../crew/crew-skill-rules.ts';
+import type { ClanStore } from '../../clans/clan-store.ts';
 import type { ItemCatalogue } from '../../items/item-catalogue.ts';
 import type { EquipmentCatalogue } from '../../modifications/equipment-catalogue.ts';
 import { clientProfile } from '../../profile/client-profile.ts';
@@ -40,6 +42,7 @@ export interface FinishBattleContext {
   readonly crew: CrewSkillCatalogue;
   readonly items: ItemCatalogue;
   readonly repair: RepairRules;
+  readonly clans?: { readonly store: ClanStore } | undefined;
 }
 
 export function finishBattleAction(ctx: FinishBattleContext, battle: BattleActionDependencies): CharActionHandler {
@@ -62,15 +65,27 @@ export function finishBattleAction(ctx: FinishBattleContext, battle: BattleActio
     if (session.settled) {
       return { kind: 'data', blk: clientProfile(ctx.profiles.profileOf(account.userId), account) };
     }
-    const updated = ctx.profiles.update(account.userId, (profile) => {
-      settleBattle(profile, report, session, settlementDeps);
+    const updated = ctx.profiles.updateWhen(account.userId, (profile) => {
+      // The result log and expenses are written together. A retry can arrive after the profile
+      // was saved but before the session was marked settled.
+      if (hasBattleResultLog(profile, session.roomId)) return false;
+      settleBattle(profile, report, session, {
+        ...settlementDeps,
+        onBattleRpEarned: ctx.clans
+          ? (baseVehicleRp, nowSec) => {
+            ctx.clans!.store.recordBattleActivity(account.userId, baseVehicleRp, nowSec);
+            ctx.clans!.store.syncProfile(profile, account, nowSec);
+          }
+          : undefined,
+      });
       battle.onAfterSettle?.({
         userId: account.userId,
         roomId: session.sessionId,
         summary: { profile, report, session },
       });
+      return true;
     });
     battle.sessions.markSettled(session.sessionId);
-    return { kind: 'data', blk: clientProfile(updated, account) };
+    return { kind: 'data', blk: clientProfile(updated ?? ctx.profiles.profileOf(account.userId), account) };
   });
 }

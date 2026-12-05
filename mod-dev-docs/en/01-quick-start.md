@@ -118,7 +118,7 @@ Create only the subdirectories your mod actually uses—unused folders can be om
    ├─ gui-patches/                    #   incremental GUI script/tpl/css patches (same format as patches/gui)
    ├─ exe-patches/                    #   declarative exe patches (same format as patches/exe)
    ├─ files/                          #   optional companion skins/sights/sounds/missions
-   └─ config-blk.patch.jsonc          #   optional root config.blk incremental patch
+   └─ config-blk.patch.blk            #   optional root config.blk incremental patch (also accepts .patch.jsonc)
 ```
 
 ---
@@ -149,7 +149,7 @@ Manifest parsing enforces **strict whitelist validation**: typos or unknown keys
 
 After scanning each mod folder, the launcher computes capability badges automatically. **Badges are additive, not mutually exclusive**—for example, a mod with pack overlays and a server script displays both `data` and `script`, while `official-map-selector` displays `data`, `gui`, and `script`:
 
-- **Data / Assets (`data`)**: contains `server/tuning/`, `client/packs/`, `client/addon/`, `client/files/`, or `client/config-blk.patch.jsonc` (a manifest-only mod with none of `gui`/`script`/`exe` also defaults to `data`);
+- **Data / Assets (`data`)**: contains `server/tuning/`, `client/packs/`, `client/addon/`, `client/files/`, or `client/config-blk.patch.blk` (or `.patch.jsonc`) (a manifest-only mod with none of `gui`/`script`/`exe` also defaults to `data`);
 - **UI Patches (`gui`)**: contains `client/gui-patches/`;
 - **Server Script (`script`)**: contains an executable server JS/TS entry script;
 - **Binary Patches (`exe`)**: contains `client/exe-patches/` (high-risk; guarded by the core offline isolation patch lock).

@@ -8,7 +8,7 @@ export type PageId = (typeof PAGES)[number];
 export const SAVE_SECTIONS = ['list', 'overview', 'battles', 'vehicles', 'official', 'backup'] as const;
 export type SaveSection = (typeof SAVE_SECTIONS)[number];
 
-export const TUNING_SECTIONS = ['rewards', 'battle', 'newProfile', 'research'] as const;
+export const TUNING_SECTIONS = ['rewards', 'battle', 'bots', 'newProfile', 'research'] as const;
 export type TuningSection = (typeof TUNING_SECTIONS)[number];
 
 export const MODS_SECTIONS = ['list', 'presets'] as const;

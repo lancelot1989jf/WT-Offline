@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { executableVersion, GAME_FILES, isInSteamLibrary, recordedGameVersions } from '@wto/patcher';
 import { AppError } from '@shared/errors.ts';
 import type { GameFolderInspection } from '@shared/schemas/install.ts';
+import { detectHardlinkedResources, readClientMarker } from '../install/client-marker.ts';
 import { STOCK_BACKUP_FOLDER } from '../install/stock-backup.ts';
 import { resourcePaths } from '../resources/resource-paths.ts';
 
@@ -61,6 +62,10 @@ export async function inspectGameFolder(path: string): Promise<GameFolderInspect
       needsStockSource = hasMarkerFile || liveExePatched;
     }
   }
+  const [clientMarker, hasHardlinkedResources] = await Promise.all([
+    readClientMarker(resolved),
+    detectHardlinkedResources(resolved),
+  ]);
   return {
     path,
     resolvedPath: resolved,
@@ -70,6 +75,8 @@ export async function inspectGameFolder(path: string): Promise<GameFolderInspect
     inSteamLibrary: isInSteamLibrary(path) || isInSteamLibrary(resolved),
     hasOfflineBackup,
     needsStockSource,
+    clientOrigin: clientMarker?.origin ?? null,
+    hasHardlinkedResources,
   };
 }
 

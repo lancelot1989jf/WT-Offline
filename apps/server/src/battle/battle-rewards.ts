@@ -84,6 +84,7 @@ export interface BattleRewards {
 
 export interface RewardContext {
   readonly difficulty: EconomyDifficulty;
+  readonly modeName: string;
   /** The mode's economic name, which selects rank.blk ExpSkillBonus. */
   readonly economicName: string;
   readonly premiumAccount: boolean;
@@ -133,7 +134,7 @@ export function computeBattleRewards(report: BattleReport, economy: BattleEconom
 
   const events: SettledEvent[] = [];
   for (const event of report.events) {
-    const priced = economy.price(event.unit, ctx.difficulty, event);
+    const priced = economy.price(event.unit, ctx.difficulty, ctx.modeName, event);
     if (!priced) continue;
     events.push({ event, priced, bonuses: add(event.unit, priced.row, priced.count, priced.wp, priced.exp, ctx.boosters.forEvent(event)) });
   }

@@ -32,6 +32,7 @@ import { dirname, join, relative } from 'node:path';
 import { formatBlkText, parseBlkText } from '@wto/blk';
 import {
   applyBlkPatch,
+  applyBlkTextPatch,
   parseBlkPatchDocument,
   type DiscoveredMod,
   type ModdableClientPack,
@@ -501,9 +502,16 @@ function syncConfigBlkPatches(
   const root = parseBlkText(sourceText);
 
   for (const mod of patchingMods) {
-    const patchPath = join(mod.rootDir, ...mod.content.configBlkPatch!.split('/'));
-    const patch = parseBlkPatchDocument(readFileSync(patchPath, 'utf8'), `mod "${mod.manifest.id}" config.blk patch`);
-    applyBlkPatch(root, patch, `mod "${mod.manifest.id}" config.blk patch`);
+    const relPatchPath = mod.content.configBlkPatch!;
+    const patchPath = join(mod.rootDir, ...relPatchPath.split('/'));
+    const where = `mod "${mod.manifest.id}" config.blk patch`;
+    const patchText = readFileSync(patchPath, 'utf8');
+    if (relPatchPath.toLowerCase().endsWith('.patch.blk')) {
+      applyBlkTextPatch(root, patchText, { where });
+    } else {
+      const patch = parseBlkPatchDocument(patchText, where);
+      applyBlkPatch(root, patch, where);
+    }
   }
 
   unlinkIfExists(liveConfig);

@@ -65,8 +65,11 @@ export const ipcContract = {
     output: z.object({ path: z.string().nullable() }),
   },
   'dialog:pickFolder': {
-    /** The dialog title, already translated by the window. */
-    input: z.object({ title: z.string().optional() }),
+    /** The dialog title, already translated by the window, and an optional starting path. */
+    input: z.object({
+      title: z.string().optional(),
+      defaultPath: z.string().optional(),
+    }),
     /** The chosen folder, or null when the player cancelled. */
     output: z.object({ path: z.string().nullable() }),
   },
@@ -166,6 +169,11 @@ export const ipcContract = {
   'copies:cancelMaintenance': {
     input: z.void(),
     output: z.void(),
+  },
+  'decals:detectSource': {
+    /** Read-only check for a usable decal cache inside a player-chosen or registered folder. */
+    input: z.object({ path: z.string().min(1) }),
+    output: z.object({ path: z.string().nullable() }),
   },
   'saves:list': {
     input: z.object({ copyId: CopyIdSchema }),

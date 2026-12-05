@@ -12,5 +12,5 @@ export { BlkLabel, decodeBlk, encodeBlk, type SharedNameContext } from './binary
 export { parseSharedNameMap, type SharedNameMap } from './shared-name-map.ts';
 export { appendParam, cloneBlock, ensureBlock, findBlock, findParam, setParam, visitParams } from './tree.ts';
 export { formatBlkText } from './text/format-text.ts';
-export { isBinaryBlk, parseBlkText } from './text/parse-text.ts';
+export { isBinaryBlk, parseBlkStatements, parseBlkText, type BlkStatement } from './text/parse-text.ts';
 export { singleVehiclePackId, stableGuid } from './stable-guid.ts';

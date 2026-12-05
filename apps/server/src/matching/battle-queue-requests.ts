@@ -5,17 +5,21 @@
  * - `match.leave_queue` (scripts/queue/queuestate.nut:28)
  * - `match.check_reconnect`
  */
+import type { BlkBlock } from '@wto/blk';
 import type { BattleMatchmakeContext } from '@wto/mods';
 import { MAX_BATTLE_CREW_SLOTS } from '../battle/battle-extra-slots.ts';
 import { economyDifficulty, type BattleEconomy } from '../battle/battle-economy.ts';
 import type { BattleMatchmaker } from '../battle/battle-matchmaker.ts';
 import { maxModeMrank, unitClassOfExpClass, unitClassOfTypeCode, type CraftRankEntry } from '../battle/battle-ranks.ts';
-import type { BattleSessionStore } from '../battle/battle-session-store.ts';
+import type { BattleSession, BattleSessionStore } from '../battle/battle-session-store.ts';
+import { DAILY_BACKUP, normalizeBackupUnitName, recordDailyBackupSpawn } from '../battle/battle-spares.ts';
 import type { GameModes, OfferedGameMode } from '../game-modes/game-modes.ts';
 import { crewSlotVehicleOfCountry, crewVehiclesOfCountry } from '../profile/profile-crews.ts';
+import { dailySparesLeft } from '../profile/profile-daily-spares.ts';
 import { vehicleMrankDelta } from '../profile/profile-hangar.ts';
+import { spareCount } from '../profile/profile-vehicle-state.ts';
 import type { PlayerProfiles } from '../profile/player-profiles.ts';
-import { battleLaunchNotify, type BattleLaunchNotify } from './battle-launch-notify.ts';
+import { battleLaunchNotify, type BattleBackupAllowance, type BattleLaunchNotify } from './battle-launch-notify.ts';
 import type { MatchingRequestHandler } from './matching-requests.ts';
 
 export interface BattleQueueDependencies {
@@ -38,6 +42,19 @@ export function battleQueueRequests(deps: BattleQueueDependencies): Array<[strin
       return {};
     }],
     ['match.check_reconnect', () => ({})],
+    ['wto_battle.daily_spare', ({ params }, connection) => {
+      const userId = connection.authenticatedUserId();
+      if (!userId) return { error: 'AUTH_REQ_ERROR' };
+      const { sessionId, slot, unit } = params;
+      if (typeof sessionId !== 'string' || typeof slot !== 'number' || typeof unit !== 'string') {
+        return { error: 'BAD_PARAMS' };
+      }
+      const battle = deps.sessions.findForUser(sessionId, userId);
+      const normalizedUnit = normalizeBackupUnitName(unit);
+      if (!battle || battle.settled || battle.spareSlots?.get(slot) !== normalizedUnit) return { error: 'BAD_PARAMS' };
+      deps.profiles.updateWhen(userId, (profile) => recordDailyBackupSpawn(profile, battle, { slot, unit: normalizedUnit, backup: DAILY_BACKUP }));
+      return {};
+    }],
   ];
 }
 
@@ -113,13 +130,29 @@ function handleEnqueue(
     ...(launch.selectedSlot ? [launch.selectedSlot.unitName] : slotVehicles),
     ...launch.extraBattleSlots.map((slot) => slot.unitName),
   ]);
-  const awards = deps.economy.bannerParams(playerVehicles, economyDifficulty(modes[0]!.declaration.difficulty));
   setImmediate(() => {
     if (!deps.sessions.isPending(userId, launch.sessionId)) return;
     deps.sessions.clearPending(userId, launch.sessionId);
-    deps.notifyLaunch(userId, battleLaunchNotify(launch, awards, deps.economy.missionScores()));
+    const battle = deps.sessions.findForUser(launch.sessionId, userId);
+    if (!battle) return;
+    const awards = deps.economy.bannerParams(playerVehicles, economyDifficulty(battle.difficulty), battle.modeName);
+    const backups = launch.allowSpares ? configureBattleBackups(battle, profile) : undefined;
+    deps.notifyLaunch(userId, battleLaunchNotify(launch, awards, deps.economy.missionScores(battle.modeName), backups));
   });
   return {};
+}
+
+function configureBattleBackups(battle: BattleSession, profile: BlkBlock): BattleBackupAllowance {
+  const slots = new Map<number, string>();
+  for (let slot = 0; slot < MAX_BATTLE_CREW_SLOTS; slot++) {
+    const unit = crewSlotVehicleOfCountry(profile, battle.country, slot);
+    if (unit) slots.set(slot, unit);
+  }
+  battle.spareSlots = slots;
+  return {
+    daily: dailySparesLeft(profile, battle.startedAtSec),
+    vehicles: Object.fromEntries([...slots.values()].map((unit) => [unit, spareCount(profile, unit)])),
+  };
 }
 
 function parsePlayerCrafts(rawCrafts: unknown): CraftRankEntry[] {

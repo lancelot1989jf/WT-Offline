@@ -35,7 +35,7 @@
 
 在本地编写与调试模组时，了解客户端与服务端各自的加载时机能省下大量时间：
 
-1. **修改客户端内容（`client/packs/`、`client/gui-patches/`、`client/exe-patches/`、`client/addon/`、`client/files/`、`config-blk.patch.jsonc`）**：
+1. **修改客户端内容（`client/packs/`、`client/gui-patches/`、`client/exe-patches/`、`client/addon/`、`client/files/`、`config-blk.patch.blk` / `.jsonc`）**：
    - 先正常退出游戏客户端；
    - 保存你修改的模组源文件后，直接在启动器点击 **「启动游戏」**：启动器会自动比对所有启用模组源文件的大小与修改时间指纹（Fingerprint），一旦发现任一补丁或包内文件有改动，就会自动从 `wtoffline/stock/` 重新叠加生成最新数据包并启动游戏！
    - 提示：如果只是微调已通过 NTFS Junction 挂载的 `client/addon/res/` 或 `client/files/UserSkins/<子目录>/` 内部贴图，文件本身已经是零拷贝直连的，重启游戏（或游戏内点刷新涂装）即可直接读取最新文件。
@@ -77,7 +77,7 @@ my-awesome-mod.zip
 ## 6. 开发与发布建议
 
 1. **命名空间隔离**：模组 ID 用 `<作者>.<模组名>`；新增载具 ID、武器、涂装子目录、自定义匹配 RPC（`wto_mod.<模组名>.*`）、自定义 Char 动作均加上专属前缀，避免与其他模组撞名；
-2. **公共表优先使用增量补丁而非整文件覆盖**：修改 `shop.blk`、`wpcost.blk`、`unittags.blk`、`units.csv`、`menu.csv` 时使用 `.patch.jsonc` / `.patch.csv`，多车礼包与抽卡箱数组使用 `$listOps`；
+2. **公共表优先使用增量补丁而非整文件覆盖**：修改 `shop.blk`、`wpcost.blk`、`unittags.blk`、`units.csv`、`menu.csv` 时使用 `.patch.blk`（或 `.patch.jsonc`）/ `.patch.csv`，多车礼包与抽卡箱数组使用 `$listOps`；
 3. **只读原版，不污染玩家主存档**：模组自定数据一律写进 `ctx.storage.forPlayer(userId)`，卸载模组后玩家主存档干干净净；
 4. **界面大逻辑拆独立文件**：新弹窗放 `client/packs/gui.vromfs.bin/`，`client/gui-patches/` 里只留几行挂入口按钮与 `@import` 样式的最小补丁，游戏大版本更新时几乎不用重写；
 5. **发布前做一次完整的「启用 → 进游验证 → 关闭 → 再进游还原」测试循环**：确认启用时功能正常、关闭后彻底无痕还原，且能与其他常用模组同时勾选共存。

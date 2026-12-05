@@ -17,10 +17,11 @@
  *                                                              the final scoreboard
  *   strikes{ s{ time:r } ... }                                explosions of the local player's
  *                                                              nuclear bombs (native local_mp_nuke.c)
- *   spares{ <unit>:i ... }                                    backup vehicles used
+ *   spares{ spawn{ slot:i unit:t backup:t } ... }             confirmed backup spawns
  */
 import { findBlock, type BlkBlock } from '@wto/blk';
 import type { CombatEventFact } from './battle-economy.ts';
+import type { BackupSpawn } from './battle-spares.ts';
 
 export type BattleOutcomeKind = 'win' | 'lose' | 'running';
 
@@ -83,7 +84,7 @@ export interface BattleReport {
   readonly players: readonly ScoreboardPlayer[];
   /** Mission times at which the local player's nuclear bombs exploded. */
   readonly nuclearStrikes: readonly number[];
-  readonly usedSpares: Readonly<Record<string, number>>;
+  readonly spareSpawns: readonly BackupSpawn[];
 }
 
 /** Undefined when the report is malformed; lives and events that make no sense are dropped. */
@@ -139,17 +140,13 @@ export function parseBattleReport(payload: BlkBlock): BattleReport | undefined {
       ...Object.fromEntries(SCOREBOARD_FIELDS.map((field) => [field, Math.max(0, intOf(block, field))])) as Record<(typeof SCOREBOARD_FIELDS)[number], number>,
     })),
     nuclearStrikes: (findBlock(payload, 'strikes')?.blocks ?? []).map((block) => realOf(block, 'time')).sort((a, b) => a - b),
-    usedSpares: parseSpareMap(findBlock(payload, 'spares')),
+    spareSpawns: (findBlock(payload, 'spares')?.blocks ?? []).flatMap((block): BackupSpawn[] => {
+      const slot = intOf(block, 'slot', -1);
+      const unit = strOf(block, 'unit');
+      const backup = strOf(block, 'backup');
+      return slot >= 0 && unit && backup ? [{ slot, unit, backup }] : [];
+    }),
   };
-}
-
-function parseSpareMap(sparesBlk: BlkBlock | undefined): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const param of sparesBlk?.params ?? []) {
-    const count = param.value.type === 'int' ? param.value.value : 0;
-    if (param.name && count > 0) out[param.name] = count;
-  }
-  return out;
 }
 
 function strOf(block: BlkBlock, name: string): string | undefined {

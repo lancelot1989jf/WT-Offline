@@ -832,3 +832,69 @@
   font-size: 12px;
   word-break: break-all;
 }
+
+/* ===== Tuning: Bot parameters ===== */
+.tuning-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 12px;
+  flex-wrap: wrap;
+}
+
+.tuning-toolbar .small {
+  margin: 0;
+}
+
+.tuning-group {
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(12, 16, 19, 0.56);
+}
+
+.tuning-group-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  font: 600 14px var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--white);
+}
+
+.tuning-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.tuning-group-summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--text-dim);
+  transition: transform 120ms ease;
+}
+
+.tuning-group[open] > .tuning-group-summary::before {
+  transform: rotate(90deg);
+}
+
+.tuning-group-summary small {
+  font: 400 12px var(--font-ui);
+  letter-spacing: 0;
+  color: var(--text-dim);
+  margin-left: auto;
+}
+
+.tuning-group-body {
+  padding: 0 14px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.tuning-actions {
+  margin-top: 14px;
+}

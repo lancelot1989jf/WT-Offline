@@ -1,0 +1,204 @@
+// Ground battle AI configuration.
+// Per-client overrides live in <dataDir>/tuning/ground-ai.jsonc. The game copy build compiles the
+// layer settings into game/wtoai/wto_ai_config_common.das; the local server reads lineupWeights.
+{
+  // "full": every custom layer (default).
+  // "fire": stock movement and destinations, custom perception and fire permission.
+  // "drive": custom team orders and driving, stock aiming and firing (debugging).
+  // "stock": stock AI only, no scripts packed, stock lineup weights (troubleshooting).
+  "mode": "full",
+
+  // AI tank spawn ammunition selection (offline values; ignored in "stock" mode).
+  // Carries first-stage / autoloader ready-rack capacity, topped up when below threshold,
+  // split between best anti-armor primary (APFSDS preferred) and HE/HEAT secondary when available.
+  "loadout": {
+    "lowReadyRackThreshold": 15,
+    "topUpAmmoCount": 22,
+    "primaryAmmoPct": 80,
+    "secondaryMinRounds": 3,
+    "penetrationCompareDistM": 500
+  },
+
+  // Relative pick weights of AI tank classes in a battle's bot pool. Offline values; ignored in
+  // "stock" mode, where every vehicle keeps the stock weight of 1.
+  "lineupWeights": {
+    "spaa": 0.12,
+    "lightTank": 0.85,
+    "tankDestroyer": 0.55,
+    "heavyTank": 0.85,
+    "mediumTank": 1.0,
+    "other": 0.85
+  },
+
+  "cadence": {
+    "maxBots": 64,
+    "macroTickSec": 0.5,
+    "tacticsTickSec": 0.25,
+    "navTickSec": 0.2
+  },
+
+  // Team commander role quotas and timing (offline values).
+  "commander": {
+    "rebalanceSec": 5.0,
+    "roleHoldSec": 20.0,
+    "bttlAssaultPct": 45,
+    "bttlFlankPct": 15,
+    "bttlOverwatchPct": 20,
+    "conqAssaultPct": 50,
+    "conqFlankPct": 20,
+    "conqHoldDefendPct": 30,
+    "conqHoldOverwatchPct": 30,
+    "domAssaultPct": 70,
+    "domMaxDefendersPerCap": 1,
+    "overwatchStandOffM": 95.0,
+    "flankStandOffM": 75.0,
+    "spaaFollowOffsetM": 160.0,
+    "flankMaxLengthRatio": 1.6,
+    "flankMinSeparationM": 45.0,
+    "rallyProgressFrac": 0.40,
+    "rallyWaitSec": 25.0,
+    "rallyMinFrac": 0.66,
+    "rallyRadiusM": 55.0,
+    "recallSafeHoldSec": 15.0
+  },
+
+  "macro": {
+    "openingSplitSec": 40.0,
+    "capMaxInsiders": 3,
+    "recaptureMinBots": 2,
+    "recaptureMaxBots": 4,
+    "capStickyBonusM": 165.0,
+    "deathZoneRadiusM": 55.0,
+    "deathZoneTtlSec": 60.0,
+    "deathZoneMinKills": 3,
+    "spaaRearOffsetM": 185.0,
+    "spaaRelocateSec": 28.0,
+    "enemySpawnAvoidM": 180.0
+  },
+
+  "crowd": {
+    "personalSpaceM": 14.0,
+    "clusterRadiusM": 28.0,
+    "clusterMaxAllies": 2,
+    "disperseStepM": 24.0,
+    "disperseHoldSec": 4.2
+  },
+
+  "terrain": {
+    "maxClimbSlopeDeg": 25.0,
+    "maxDropSlopeDeg": 20.0,
+    "maxWaterDepthM": 0.6,
+    "collisionMarginM": 0.3,
+    "crestLookaheadM": 28.0,
+    "ridgeMaxDwellSec": 10.0,
+    "ridgeMaxShots": 6
+  },
+
+  "navigation": {
+    // "vehicle_phys" uses custom inputs with native ownership. "movesys" keeps stock movement.
+    "driveMode": "vehicle_phys",
+    "maxPhysBots": 64,
+    "steerSign": 1.0,
+    "deadEchoSec": 1.2,
+    "controlTimeoutSec": 1.0,
+    "cornerBrakeAccel": 1.75,
+    // Speed error at which the moving-fire controller applies full throttle or braking.
+    "movingFireSpeedRampMps": 1.0,
+    "pivotAngleDeg": 75.0,
+    "stuckWindowSec": 3.6,
+    "stuckMinMoveM": 2.0,
+    "unstickReverseSec": 3.0,
+    "tacticalReverseDistM": 34.0,
+    "tacticalReverseMaxSec": 9.5
+  },
+
+  // Exposure-based visual perception (offline values; foliageTransparency matches stock infantry AI).
+  "perception": {
+    "foliageTransparency": 0.01,
+    "nearSpotRangeM": 190.0,
+    "firingSpotRangeM": 750.0,
+    "fastSpotSec": 0.25,
+    "normalSpotSec": 0.60,
+    "farSpotSec": 1.45,
+    "decayPerSec": 1.5,
+    "frontConeHalfDeg": 60.0,
+    "peripheralCloseM": 100.0
+  },
+
+  // Per-bot hull state machine timings and thresholds (offline values).
+  "stateMachine": {
+    "preaimAngleDeg": 8.0,
+    // Time a ready gun can be held up by speed or aim before attempting a short halt.
+    "movingShotWaitSec": 1.0,
+    "shortHaltMaxSec": 3.0,
+    "shortHaltCooldownSec": 4.0,
+    "turnLaunchSpeedMps": 2.1,
+    "coverMinDistM": 6.0,
+    "coverMaxDistM": 24.0,
+    "coverRetreatBudgetSec": 6.0,
+    "reloadAdvanceAngleDeg": 18.0,
+    "hullAngleTriggerDeg": 20.0,
+    "hullAngleTargetDeg": 10.0,
+    "maxTotalHaltSec": 12.0,
+    "stalemateMissShots": 2,
+    "stalemateNoShotHalts": 2,
+    "repositionMinMoveM": 20.0,
+    "repositionStepM": 48.0,
+    "repairSafeEnemyDistM": 140.0
+  },
+
+  "tactics": {
+    "visionRangeM": 1250.0,
+    "visionFovDeg": 115.0,
+    "peripheralRangeM": 230.0,
+    "engineAudioRangeM": 65.0,
+    "shotAudioRangeM": 380.0,
+    "radioShareRangeM": 450.0,
+    "memoryTtlSec": 12.0,
+    "targetStickinessSec": 4.5,
+    "peekCooldownSec": 6.0
+  },
+
+  // Target velocity estimation from own visual samples, last-seen watch, and bounded shot bias.
+  "estimation": {
+    "watchMinSec": 2.0,
+    "watchMaxSec": 5.0,
+    "velSampleMinSpanSec": 0.25,
+    "velStableSpanSec": 1.2,
+    "velJumpResetMps": 4.5,
+    "baseAimSigmaM": 0.28,
+    "leadErrorFrac": 0.26,
+    "maxBiasM": 2.2
+  },
+
+  "fireControl": {
+    "maxEngageRangeM": 1250.0,
+    "closeRangeM": 100.0,
+    "midRangeM": 300.0,
+    "longRangeM": 800.0,
+    "midSlowSpeedRatio": 0.45,
+    "midSlowMaxMps": 5.5,
+    // Moving-fire speed rises from the mid-range limit through the close-range boundary to point blank.
+    "closeRangeMaxSpeedKmh": 30.0,
+    "pointBlankMaxSpeedKmh": 35.0,
+    "stopSpeedMaxMps": 0.45,
+    "longRangeWindowSec": 4.0,
+    "baseAlignDeg": 0.42,
+    "closeHitRadiusM": 0.85,
+    // Outside close range, the rate at which barrel alignment drifts relative to the aim direction.
+    "barrelSettleDegSec": 1.8,
+    "closeSettleHoldSec": 0.08,
+    "settleHoldSec": 0.20,
+    "unstabilizedStopSpeedMps": 0.45,
+    "stabilizedCreepSpeedMps": 5.5,
+    "friendlyCorridorM": 3.2,
+    "ballisticStepMaxM": 25.0,
+    "ballisticSweepRadiusM": 0.12,
+    "maxPreFireChecksPerTick": 2
+  },
+
+  "diagnostics": {
+    "telemetry": true,
+    "telemetryIntervalSec": 5.0
+  }
+}

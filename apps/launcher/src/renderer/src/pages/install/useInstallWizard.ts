@@ -40,7 +40,9 @@ export function useInstallWizard({ onInstalled }: WizardOptions) {
     problem: DataFolderProblem | null;
     confirmed: boolean;
   } | null>(null);
-  const [decalSource, setDecalSource] = useState<string | null>(null);
+  const [decalSource, setDecalSourceState] = useState<string | null>(null);
+  const [decalAutoDetected, setDecalAutoDetected] = useState(false);
+  const [decalManuallyEdited, setDecalManuallyEdited] = useState(false);
   const [check, setCheck] = useState<PatchCheck | null>(null);
   const [missingAccepted, setMissingAccepted] = useState(false);
   const [progress, setProgress] = useState<InstallProgress | null>(null);
@@ -66,7 +68,33 @@ export function useInstallWizard({ onInstalled }: WizardOptions) {
     ? (source?.path ?? null)
     : null;
   const plannedStockSourcePath = source?.needsStockSource ? (stockSource?.path ?? null) : null;
+  const decalProbePath = stockSource?.path ?? source?.path ?? null;
   const dataInspectionKey = JSON.stringify([dataPath, plannedCopyPath, plannedSourcePath, plannedStockSourcePath]);
+
+  // Read-only probe of the player-selected source folder for a usable decal cache.
+  useEffect(() => {
+    if (!active || !decalProbePath || decalManuallyEdited) return;
+    let current = true;
+    ipcInvoke('decals:detectSource', { path: decalProbePath })
+      .then(({ path }) => {
+        if (!current) return;
+        if (path) {
+          setDecalSourceState(path);
+          setDecalAutoDetected(true);
+        } else {
+          setDecalSourceState(null);
+          setDecalAutoDetected(false);
+        }
+      })
+      .catch(() => {
+        if (!current) return;
+        setDecalSourceState(null);
+        setDecalAutoDetected(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [active, decalProbePath, decalManuallyEdited]);
 
   useEffect(() => {
     if (!active || !dataPath) return;
@@ -119,6 +147,12 @@ export function useInstallWizard({ onInstalled }: WizardOptions) {
 
   useEffect(() => ipcOn('event:install-progress', setProgress), []);
 
+  const resetDecals = (): void => {
+    setDecalSourceState(null);
+    setDecalAutoDetected(false);
+    setDecalManuallyEdited(false);
+  };
+
   const start = (): void => {
     clear();
     setMode('new');
@@ -130,7 +164,7 @@ export function useInstallWizard({ onInstalled }: WizardOptions) {
     setDraftId(null);
     setDataPath('');
     setDataInspection(null);
-    setDecalSource(null);
+    resetDecals();
     setActive(true);
     ipcInvoke('install:prepareCopy').then(({ id, dataPath: folder }) => {
       setDraftId(id);
@@ -145,11 +179,13 @@ export function useInstallWizard({ onInstalled }: WizardOptions) {
     setStockSource(null);
     setChoice(nextMode === 'existing' ? { method: 'existing', target: null, steamConfirmed: false } : NO_CHOICE);
     setName('');
+    resetDecals();
   };
 
   const chooseSource = (found: GameFolderInspection | null): void => {
     setSource(found);
     setStockSource(null);
+    resetDecals();
     const isExisting = mode === 'existing' || found?.hasOfflineBackup || found?.needsStockSource;
     const defaultMethod = isExisting ? 'existing' : 'copy';
     setChoice({ method: defaultMethod, target: null, steamConfirmed: false });
@@ -164,6 +200,17 @@ export function useInstallWizard({ onInstalled }: WizardOptions) {
     } else {
       setName(folderName);
     }
+  };
+
+  const chooseStockSource = (found: GameFolderInspection | null): void => {
+    setStockSource(found);
+    resetDecals();
+  };
+
+  const setDecalSource = (path: string | null): void => {
+    setDecalSourceState(path);
+    setDecalAutoDetected(false);
+    setDecalManuallyEdited(true);
   };
 
   const install = (): void => {
@@ -230,9 +277,9 @@ export function useInstallWizard({ onInstalled }: WizardOptions) {
   };
 
   return {
-    active, mode, step, index, source, stockSource, sourceSize, choice, name, dataPath, dataProblem, decalSource, check, missingAccepted, progress, cancelling, message, canGoOn,
+    active, mode, step, index, source, stockSource, sourceSize, choice, name, dataPath, dataProblem, decalSource, decalAutoDetected, decalProbePath, check, missingAccepted, progress, cancelling, message, canGoOn,
     steamDataPath: dataChecked?.inSteam ? dataChecked.path : null, steamDataConfirmed: dataChecked?.confirmed ?? false,
-    start, back, next, cancel, report, chooseMode, chooseSource, setStockSource, setChoice, setName, setDataPath, setSteamDataConfirmed, setDecalSource, setMissingAccepted,
+    start, back, next, cancel, report, chooseMode, chooseSource, setStockSource: chooseStockSource, setChoice, setName, setDataPath, setSteamDataConfirmed, setDecalSource, setMissingAccepted,
   };
 }
 

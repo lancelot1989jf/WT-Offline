@@ -1,6 +1,6 @@
 /*
  * LocalMP non-fatal combat event dispatchers: deduplicated assists across air/ground/naval,
- * zone captures, hits/criticals, severe damage, and naval damage awards.
+ * hit results, severe damage, and naval damage awards.
  *
  * `IGroundModel::onBecameDead` calls both `IGroundModel::awardAssists` (`0x465540`) and
  * `Unit::awardAssists` (`0xe5b200` -> `dispatchAssist` `0x35beb0`); deduplicating `(victim, mp)`
@@ -27,15 +27,14 @@ typedef struct AssistDedupRecord {
 
 typedef void (__fastcall *IGroundAwardAssistsFn)(uint8_t *victim);
 typedef void (__fastcall *DispatchAssistFn)(int64_t uid, uint8_t *victim, uint8_t *offender, float share, int32_t extra);
-typedef void (__fastcall *DispatchCaptureZoneFn)(int64_t uid, uint8_t *capturer_unit);
-typedef void (__fastcall *DispatchHitCritFn)(int64_t uid, uint8_t *victim, uint8_t *offender, float dmg, uint8_t is_repeat_flush, uint8_t is_crit, uint8_t extra);
+typedef void (__fastcall *DispatchHitFn)(
+    int64_t uid, uint8_t *victim, uint8_t *offender, float dmg, uint8_t repeat_flush, uint8_t effective_hit, uint8_t extra);
 typedef void (__fastcall *DispatchSevereDamageFn)(int64_t uid, uint8_t *victim, uint8_t *offender);
 typedef void (__fastcall *DispatchNavalDamageFn)(int64_t uid, uint8_t *victim, uint8_t *offender, float award_dmg);
 
 static IGroundAwardAssistsFn orig_iground_award_assists;
 static DispatchAssistFn orig_dispatch_assist;
-static DispatchCaptureZoneFn orig_dispatch_capture_zone;
-static DispatchHitCritFn orig_dispatch_hit_crit;
+static DispatchHitFn orig_dispatch_hit;
 static DispatchSevereDamageFn orig_dispatch_severe_damage;
 static DispatchNavalDamageFn orig_dispatch_naval_damage;
 
@@ -110,6 +109,9 @@ static void __fastcall hook_iground_award_assists(uint8_t *victim)
     orig_iground_award_assists(victim);
 
     if (local_mp_is_host() && victim != NULL && arr != NULL && count > 0) {
+        uint32_t post_count = *(uint32_t *)(victim + LMP_IGM_OFF_OFFENDERS_CNT);
+        if (post_count < count)
+            count = post_count;
         arr = *(uint8_t **)(victim + LMP_IGM_OFF_OFFENDERS_PTR);
         for (i = 0; arr != NULL && i < count; i++) {
             uint8_t *off = arr + i * LMP_OFFENDER_STRIDE;
@@ -131,36 +133,13 @@ static void __fastcall hook_dispatch_assist(int64_t uid, uint8_t *victim, uint8_
     orig_dispatch_assist(uid, victim, offender, share, extra);
 }
 
-static void __fastcall hook_dispatch_capture_zone(int64_t uid, uint8_t *capturer_unit)
-{
-    if (local_mp_is_host()) {
-        uint8_t *mp = local_mp_find_mplayer(uid, 0xffu);
-        if (mp == NULL && capturer_unit != NULL)
-            mp = *(uint8_t **)(capturer_unit + LMP_UNIT_OFF_MPLAYER);
-        if (mp != NULL) {
-            const uint8_t *own_unit = capturer_unit != NULL ? capturer_unit
-                : (g_lmp_get_unit_by_eid ? (const uint8_t *)g_lmp_get_unit_by_eid(*(uint32_t *)(mp + LMP_MP_OFF_UNIT_EID)) : NULL);
-            local_mp_inc_mplayer_stat(mp, LMP_MP_OFF_CAPTURE_ZONE);
-            local_mp_add_mplayer_score(mp, local_mp_event_score("capture", own_unit, 1), LMP_EXP_EVENT_CAPTURE_ZONE);
-            local_mp_mark_mplayer_dirty(mp);
-            if (local_mp_is_local_mplayer(mp)) {
-                LocalMpAwardEvent award = { LMP_EXP_EVENT_CAPTURE_ZONE, NULL, 0, 0, NULL, 0 };
-                local_mp_report_award_event(&award);
-            }
-        }
-    }
-    orig_dispatch_capture_zone(uid, capturer_unit);
-}
-
 /*
- * The 5th parameter is `r8b & (fabsf(offender->lastHitAwardTime) >= FLT_EPSILON)` from
- * Unit::flushOffenderHitAward (2.61.0.58 0xffcf70), not a kill flag. Ground, naval and helicopter
- * hits flush via 0xffcd20 with r8b=0, whereas fixed-wing aircraft skip 0xffcd20 (0x13d7cd8) and
- * only flush via 0xffdf10 with r8b=1; gating on it dropped every hit/crit after the first flush
- * on an aircraft. The native single-player reward path (0xffd345) ignores it as well.
+ * Unit::flushOffenderHitAward passes a repeat marker and an effective-hit flag. Its stock
+ * single-player path (.58 0xffd369) selects HIT / INEFFECTIVE_HIT from that same flag. The
+ * repeat marker is forwarded for the native listeners, including fixed-wing periodic flushes.
  */
-static void __fastcall hook_dispatch_hit_crit(
-    int64_t uid, uint8_t *victim, uint8_t *offender, float dmg, uint8_t is_repeat_flush, uint8_t is_crit, uint8_t extra
+static void __fastcall hook_dispatch_hit(
+    int64_t uid, uint8_t *victim, uint8_t *offender, float dmg, uint8_t repeat_flush, uint8_t effective_hit, uint8_t extra
 )
 {
     if (local_mp_is_host() && victim != NULL) {
@@ -168,21 +147,20 @@ static void __fastcall hook_dispatch_hit_crit(
         int same_team = offender != NULL && victim_army != 0
             && *(int32_t *)(offender + LMP_OFFENDER_OFF_ARMY) == (int32_t)victim_army;
         uint8_t *mp = !same_team ? local_mp_find_mplayer(uid, offender ? offender[LMP_OFFENDER_OFF_PID] : 0xffu) : NULL;
-        if (mp != NULL && mp != *(uint8_t **)(victim + LMP_UNIT_OFF_MPLAYER)) {
-            float pts = local_mp_event_score(is_crit ? "criticalHit" : "hit", victim,
-                *(uint8_t **)(victim + LMP_UNIT_OFF_MPLAYER) != NULL);
-            uint32_t ev = is_crit ? LMP_EXP_EVENT_CRITICAL_HIT : LMP_EXP_EVENT_HIT;
-            local_mp_add_mplayer_score(mp, pts, ev);
-            local_mp_mark_mplayer_dirty(mp);
+        const uint8_t *victim_mp = *(const uint8_t *const *)(victim + LMP_UNIT_OFF_MPLAYER);
+        if (mp != NULL && mp != victim_mp) {
+            if (effective_hit) {
+                local_mp_add_mplayer_score(mp, local_mp_event_score("hit", victim, victim_mp != NULL), LMP_EXP_EVENT_HIT);
+                local_mp_mark_mplayer_dirty(mp);
+            }
             if (local_mp_is_local_mplayer(mp)) {
-                LocalMpAwardEvent award = {
-                    ev, victim, *(uint8_t **)(victim + LMP_UNIT_OFF_MPLAYER) != NULL, 0, NULL, 0
-                };
+                uint32_t event = effective_hit ? LMP_EXP_EVENT_HIT : LMP_EXP_EVENT_INEFFECTIVE_HIT;
+                LocalMpAwardEvent award = { event, victim, victim_mp != NULL, 0, NULL, 0 };
                 local_mp_report_award_event(&award);
             }
         }
     }
-    orig_dispatch_hit_crit(uid, victim, offender, dmg, is_repeat_flush, is_crit, extra);
+    orig_dispatch_hit(uid, victim, offender, dmg, repeat_flush, effective_hit, extra);
 }
 
 static void __fastcall hook_dispatch_severe_damage(int64_t uid, uint8_t *victim, uint8_t *offender)
@@ -239,8 +217,7 @@ int install_local_mp_event_hooks(void)
     const LocalMpHookSpec hooks[] = {
         { "iground_award_assists", g_lmp.iground_award_assists, (void *)&hook_iground_award_assists, (void **)&orig_iground_award_assists },
         { "dispatch_assist", g_lmp.dispatch_assist, (void *)&hook_dispatch_assist, (void **)&orig_dispatch_assist },
-        { "dispatch_capture_zone", g_lmp.dispatch_capture_zone, (void *)&hook_dispatch_capture_zone, (void **)&orig_dispatch_capture_zone },
-        { "dispatch_hit_crit", g_lmp.dispatch_hit_crit, (void *)&hook_dispatch_hit_crit, (void **)&orig_dispatch_hit_crit },
+        { "dispatch_hit", g_lmp.dispatch_hit, (void *)&hook_dispatch_hit, (void **)&orig_dispatch_hit },
         { "dispatch_severe_damage", g_lmp.dispatch_severe_damage, (void *)&hook_dispatch_severe_damage, (void **)&orig_dispatch_severe_damage },
         { "dispatch_naval_damage", g_lmp.dispatch_naval_damage, (void *)&hook_dispatch_naval_damage, (void **)&orig_dispatch_naval_damage },
     };

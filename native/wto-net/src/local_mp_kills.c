@@ -47,7 +47,7 @@ static void dec_mplayer_stat_pos(uint8_t *mp, size_t off)
         *(int16_t *)(mp + off) = (int16_t)(v - 1);
 }
 
-void local_mp_add_mplayer_score(uint8_t *mp, float delta, uint32_t event_id)
+static void add_mplayer_score(uint8_t *mp, float delta, uint32_t event_id, uint8_t add_team)
 {
     uint8_t *app = g_local_mp_app ? *g_local_mp_app : NULL;
     int32_t total;
@@ -55,9 +55,19 @@ void local_mp_add_mplayer_score(uint8_t *mp, float delta, uint32_t event_id)
         return;
     if (app == NULL || *(void **)(app + LMP_APP_OFF_SCORE_RULES) == NULL)
         return;
-    fn_mplayer_add_score(mp, delta, event_id, 1);
+    fn_mplayer_add_score(mp, delta, event_id, add_team);
     total = *(int32_t *)(mp + LMP_MP_OFF_SCORE);
     *(int16_t *)(mp + LMP_MP_OFF_FALLBACK_SCORE) = (total > 32767) ? (int16_t)32767 : (int16_t)total;
+}
+
+void local_mp_add_mplayer_score(uint8_t *mp, float delta, uint32_t event_id)
+{
+    add_mplayer_score(mp, delta, event_id, 1);
+}
+
+void local_mp_add_personal_score(uint8_t *mp, float delta, uint32_t event_id)
+{
+    add_mplayer_score(mp, delta, event_id, 0);
 }
 
 static int is_same_severe_offender(const uint8_t *victim, const uint8_t *killer_mp)
@@ -137,9 +147,12 @@ static void process_unit_death(uint8_t *victim, uint8_t *killer_mp, int32_t kill
     }
 }
 
+/* Stack buffer for Unit::chooseOffender; stock writes 0x124 bytes on 2.61.0.37/.58/.60. */
+#define LMP_OFFENDER_BUF_SIZE 0x180u
+
 static uint8_t *resolve_offender_killer(uint8_t *victim, int32_t *out_army)
 {
-    __declspec(align(16)) uint8_t offender[0x180];
+    __declspec(align(16)) uint8_t offender[LMP_OFFENDER_BUF_SIZE];
     uintptr_t vtbl = victim ? *(uintptr_t *)victim : 0;
     ChooseOffenderVfn choose_fn;
 
@@ -199,6 +212,11 @@ int install_local_mp_kill_hooks(void)
         { "on_unit_dead_once", g_lmp.on_unit_dead_once, (void *)&hook_on_unit_dead_once, (void **)&orig_on_unit_dead_once },
     };
 
+    if (LMP_OFFENDER_STRIDE > LMP_OFFENDER_BUF_SIZE) {
+        log_line("local_mp: Offender stride 0x%zx exceeds the 0x%x-byte stack buffer",
+            LMP_OFFENDER_STRIDE, LMP_OFFENDER_BUF_SIZE);
+        return 0;
+    }
     fn_mplayer_add_score = (MPlayerAddScoreFn)g_lmp.mplayer_add_score;
     fn_net_mark_dirty = (NetMarkDirtyFn)g_lmp.net_mark_dirty;
 

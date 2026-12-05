@@ -10,7 +10,7 @@ import type { BattleSpawnRulesData } from '../game-data/datasets/battle-spawn-ru
 import type { MissionHeader } from '../game-data/datasets/multiplayer-missions.ts';
 import type { CatalogueVehicle } from '../game-data/datasets/vehicle-catalogue.ts';
 import type { GameModes, OfferedGameMode } from '../game-modes/game-modes.ts';
-import { MISSION_DIFFICULTY, SINGLE_SPAWN, modeMaxRespawns } from '../game-modes/mode-definition.ts';
+import { MISSION_DIFFICULTY, SINGLE_SPAWN, UNLIMITED_RESPAWNS, modeMaxRespawns } from '../game-modes/mode-definition.ts';
 import { serverTimeNow, serverTimeToUnixSeconds } from '../profile/server-time.ts';
 import { selectBattleCoalitions, type CoalitionPairing } from './battle-coalitions.ts';
 import { selectExtraBattleSlots, type ExtraBattleSlot } from './battle-extra-slots.ts';
@@ -19,11 +19,13 @@ import {
   isModeEligibleForLineup,
   lineupMrank,
   selectCustomBots,
+  type TankLineupWeights,
   type CustomBotsPool,
 } from './battle-ranks.ts';
 import type { BattleSessionStore } from './battle-session-store.ts';
 import { battleSpawnScore, type BattleSpawnScore } from './battle-spawn-score.ts';
 import type { BotAircraftLoadout } from './bot-aircraft-loadouts.ts';
+import type { BotTankLoadout } from './bot-tank-loadouts.ts';
 import type { BattleTuning } from './battle-tuning.ts';
 
 export interface BattleCrewSlot {
@@ -71,6 +73,7 @@ export interface BattleLaunchPlan {
   readonly maxPlayers: number;
   readonly maxBots: number;
   readonly maxRespawns?: number;
+  readonly allowSpares: boolean;
   readonly tankBotRespawns: number;
   readonly airBotRespawns: number;
   readonly useTankBots: boolean;
@@ -104,6 +107,8 @@ export class BattleMatchmaker {
   readonly #tuning: BattleTuning;
   readonly #spawnRules: BattleSpawnRulesData;
   readonly #aircraftLoadouts: ReadonlyMap<string, BotAircraftLoadout>;
+  readonly #tankWeights: TankLineupWeights | undefined;
+  readonly #tankLoadouts: ReadonlyMap<string, BotTankLoadout> | undefined;
   readonly #filterMissions: MissionPoolFilter | undefined;
 
   constructor(
@@ -113,6 +118,8 @@ export class BattleMatchmaker {
     tuning: BattleTuning,
     spawnRules: BattleSpawnRulesData,
     aircraftLoadouts: ReadonlyMap<string, BotAircraftLoadout>,
+    tankWeights: TankLineupWeights | undefined,
+    tankLoadouts?: ReadonlyMap<string, BotTankLoadout>,
     filterMissions?: MissionPoolFilter,
   ) {
     this.#gameModes = gameModes;
@@ -122,6 +129,8 @@ export class BattleMatchmaker {
     this.#tuning = tuning;
     this.#spawnRules = spawnRules;
     this.#aircraftLoadouts = aircraftLoadouts;
+    this.#tankWeights = tankWeights;
+    this.#tankLoadouts = tankLoadouts;
     this.#filterMissions = filterMissions;
   }
 
@@ -181,7 +190,7 @@ export class BattleMatchmaker {
       minMrank,
       maxMrank,
       limitPerType: this.#tuning.botPoolLimitPerType,
-    }, declaration.allowBotAircraftLoadouts === false ? undefined : this.#aircraftLoadouts);
+    }, declaration.allowBotAircraftLoadouts === false ? undefined : this.#aircraftLoadouts, this.#tankWeights, this.#tankLoadouts);
     return {
       ok: true,
       launch: this.#buildLaunchPlan(input, chosenMode, mission, coalitions, playerMrank, minMrank, maxMrank, customBots),
@@ -273,6 +282,7 @@ export class BattleMatchmaker {
       maxMrank,
       maxPlayers,
       maxBots,
+      allowSpares: declaration.multiSlot !== false && maxRespawns !== SINGLE_SPAWN && maxRespawns !== UNLIMITED_RESPAWNS,
       ...(maxRespawns === undefined ? {} : { maxRespawns }),
       tankBotRespawns: this.#tuning.tankBotRespawns,
       airBotRespawns: declaration.multiSlot === false ? SINGLE_SPAWN : this.#tuning.airBotRespawns,

@@ -41,9 +41,13 @@ interface AirfieldLayoutData {
   readonly airfieldLayoutProblem?: string;
 }
 
+export type GroundBattleMode = 'bttl' | 'conq' | 'dom';
+
 export interface MissionHeader extends AirfieldLayoutData {
   readonly name: string;
   readonly path: string;
+  /** Ground mission tactical layout derived from mislist category (or suffix fallback for events). */
+  readonly groundMode?: GroundBattleMode;
   readonly level?: string;
   readonly type?: string;
   readonly environment?: string;
@@ -72,7 +76,7 @@ export interface MultiplayerMissions {
 
 export const multiplayerMissions: Dataset<MultiplayerMissions> = {
   id: 'multiplayer-missions',
-  version: 4,
+  version: 5,
   extract(source: DatasetSource): MultiplayerMissions {
     const section = blockAt(source.readBlk('char.vromfs.bin', MISSION_LIST), MULTIPLAYER_SECTION);
     if (!section) throw new Error(`${MISSION_LIST} has no "${MULTIPLAYER_SECTION}" block`);
@@ -82,6 +86,7 @@ export const multiplayerMissions: Dataset<MultiplayerMissions> = {
       missions: stringList(block, 'm'),
     }));
 
+    const groundModeByMission = indexGroundModes(categories);
     const paths = source.listFiles('mis.vromfs.bin');
     const pathByName = missionPathsByLowerName(paths);
     const knownPaths = new Set(paths);
@@ -94,11 +99,33 @@ export const multiplayerMissions: Dataset<MultiplayerMissions> = {
       const document = source.readBlk('mis.vromfs.bin', path);
       const airfields = path.startsWith(AIR_HISTORICAL_MISSION_FOLDER)
         ? readAirfieldLayouts(source, document, knownPaths, airfieldsByPath) : { airfieldLayouts: [] };
-      missions[name] = readHeader(name, path, document, airfields);
+      const groundMode = groundModeByMission.get(name) ?? groundModeFromName(name);
+      missions[name] = readHeader(name, path, document, airfields, groundMode);
     }
     return { categories, missions };
   },
 };
+
+function indexGroundModes(categories: readonly MissionCategory[]): Map<string, GroundBattleMode> {
+  const byName = new Map<string, GroundBattleMode>();
+  for (const category of categories) {
+    const mode: GroundBattleMode | undefined =
+      category.name === 'air_ground_Bttl' ? 'bttl'
+      : category.name === 'air_ground_Conq' ? 'conq'
+      : category.name === 'air_ground_Dom' ? 'dom'
+      : undefined;
+    if (!mode) continue;
+    for (const name of category.missions) if (!byName.has(name)) byName.set(name, mode);
+  }
+  return byName;
+}
+
+function groundModeFromName(name: string): GroundBattleMode | undefined {
+  if (/_Bttl\d*$/i.test(name)) return 'bttl';
+  if (/_Conq\d*$/i.test(name)) return 'conq';
+  if (/_Dom\d*$/i.test(name)) return 'dom';
+  return undefined;
+}
 
 function missionPathsByLowerName(paths: readonly string[]): Map<string, string> {
   const byName = new Map<string, string>();
@@ -114,11 +141,12 @@ function missionPathsByLowerName(paths: readonly string[]): Map<string, string> 
 }
 
 function readHeader(
-  name: string, path: string, document: BlkBlock, airfields: AirfieldLayoutData,
+  name: string, path: string, document: BlkBlock, airfields: AirfieldLayoutData, groundMode?: GroundBattleMode,
 ): MissionHeader {
   const settings = blockAt(document, 'mission_settings');
   const mission = blockAt(settings, 'mission');
   const optional = {
+    groundMode,
     level: stringField(mission, 'level'),
     type: stringField(mission, 'type'),
     environment: stringField(mission, 'environment'),

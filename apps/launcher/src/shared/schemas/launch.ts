@@ -28,6 +28,7 @@ export const LaunchStateSchema = z.object({
   actualVersion: z.string().nullable().optional(),
   gameExit: GameExitSchema.optional(),
   error: z.enum(APP_ERROR_CODES).optional(),
+  errorParams: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 
 export type LaunchState = z.output<typeof LaunchStateSchema>;

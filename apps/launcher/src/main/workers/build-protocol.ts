@@ -9,6 +9,7 @@ export interface BuildRequest {
   readonly port: number;
   readonly patches: string;
   readonly networkHookLibrary: string;
+  readonly groundAiScripts: string;
   readonly decalCache?: string;
   readonly hookLogging: boolean;
   readonly acceptedUnavailable: readonly string[];

@@ -1,10 +1,11 @@
 import type { BigIntStats, Dirent } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, normalize, relative, sep } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { AppError } from '@shared/errors.ts';
 import { rawFs } from '../../util/raw-fs.ts';
 import { linkVerifiedResource, sameResource } from './hardlink-files.ts';
+import { findIncompleteUhqPacks, isPathInUhqPacks } from './uhq-packages.ts';
 
 /**
  * Copy a War Thunder installation into a new or empty folder (install method "copy"). The stock
@@ -42,6 +43,12 @@ const SKIPPED_SOURCE_FOLDERS = new Set([
 ]);
 const LAUNCHER_EXECUTABLE_LOWER = 'wtoffline launcher.exe';
 
+/** Whether a relative path starts with a top-level entry excluded from source scans. */
+export function isInSkippedSourceFolder(relativePath: string): boolean {
+  const [topLevel = ''] = normalize(relativePath).split(sep, 1);
+  return SKIPPED_SOURCE_FOLDERS.has(topLevel.toLowerCase());
+}
+
 function isLauncherFolder(entries: readonly Dirent[]): boolean {
   return entries.some((entry) => entry.isFile() && entry.name.toLowerCase() === LAUNCHER_EXECUTABLE_LOWER);
 }
@@ -61,11 +68,22 @@ export interface CopyPlan {
 export interface CopyProgress {
   readonly doneBytes: number;
   readonly doneFiles: number;
+  /** Bytes actually written to disk so far (excludes hard-linked files). */
+  readonly copiedBytes: number;
+  /** Bytes shared via hard links so far (occupies no extra disk space). */
+  readonly linkedBytes: number;
+  /** Number of hard-linked files created so far. */
+  readonly linkedFiles: number;
 }
 
 /** Every file and folder to copy, relative to `source`. Links and junctions are not followed. */
 export async function planCopy(source: string): Promise<CopyPlan> {
   const fsPromises = rawFs().promises;
+  const incompleteUhq = await findIncompleteUhqPacks(source);
+  const skippedUhq = new Set(incompleteUhq);
+  if (incompleteUhq.length > 0) {
+    console.warn(`[install] skipping incomplete optional UHQ pack(s) in ${source}: ${incompleteUhq.join(', ')}`);
+  }
   const files: CopyEntry[] = [];
   const folders: string[] = [];
   let totalBytes = 0;
@@ -80,12 +98,14 @@ export async function planCopy(source: string): Promise<CopyPlan> {
     }
     for (const entry of entries) {
       const path = join(folder, entry.name);
-      if (folder === source && SKIPPED_SOURCE_FOLDERS.has(entry.name.toLowerCase())) continue;
+      if (folder === source && isInSkippedSourceFolder(entry.name)) continue;
+      const relPath = relative(source, path);
+      if (isPathInUhqPacks(relPath, skippedUhq)) continue;
       if (entry.isDirectory()) {
         pending.push(path);
       } else if (entry.isFile()) {
         const { size, mtimeMs } = await fsPromises.lstat(path);
-        files.push({ relativePath: relative(source, path), bytes: size, modifiedAt: mtimeMs });
+        files.push({ relativePath: relPath, bytes: size, modifiedAt: mtimeMs });
         totalBytes += size;
       }
     }
@@ -115,12 +135,19 @@ export async function copyPlannedFiles(
   for (const folder of plan.folders) await fsPromises.mkdir(join(target, folder), { recursive: true });
   const linkedTargets = hardlinks ? new Map<string, BigIntStats>() : undefined;
   let next = 0;
-  let doneBytes = 0;
+  let copiedBytes = 0;
+  let linkedBytes = 0;
+  let linkedFiles = 0;
   let doneFiles = 0;
+  const emitProgress = (): void => {
+    // Keep doneBytes aligned with actual bytes written to disk so hard-linked files
+    // do not inflate copy progress.
+    onProgress({ doneBytes: copiedBytes, doneFiles, copiedBytes, linkedBytes, linkedFiles });
+  };
   const countBytes = (): Transform => new Transform({
     transform(chunk: Buffer, _encoding, callback) {
-      doneBytes += chunk.length;
-      onProgress({ doneBytes, doneFiles });
+      copiedBytes += chunk.length;
+      emitProgress();
       callback(null, chunk);
     },
   });
@@ -141,7 +168,8 @@ export async function copyPlannedFiles(
         if (verified) {
           const linked = await linkVerifiedResource(from, to, verified);
           linkedTargets?.set(to, linked);
-          doneBytes += file.bytes;
+          linkedBytes += file.bytes;
+          linkedFiles += 1;
         } else {
           await pipeline(
             fs.createReadStream(from),
@@ -154,7 +182,7 @@ export async function copyPlannedFiles(
           await fsPromises.utimes(to, modified, modified);
         }
         doneFiles += 1;
-        onProgress({ doneBytes, doneFiles });
+        emitProgress();
       }
     } catch (error) {
       if (!hasError && !stop.signal.aborted && !signal.aborted) {

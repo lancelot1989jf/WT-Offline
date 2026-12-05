@@ -54,13 +54,15 @@ export function addMemberToClan(
 ): void {
   if (clan.members.some((m) => m.uid === uid)) return;
   const periods = buildDefaultPeriods(Math.floor(nowSec / 86400), tuning);
+  const curActivity = Math.min(tuning.activity.maxPerPeriod, tuning.activity.startingActivity);
+  const periodActivitySum = periods.reduce((s, p) => s + p.activity, 0);
   clan.members.push({
     uid,
     nick,
     role,
     joinDateSec: nowSec,
-    curActivity: tuning.activity.maxPerPeriod,
-    totalActivity: periods.reduce((s, p) => s + p.activity, 0),
+    curActivity,
+    totalActivity: periods.length > 0 ? periodActivitySum : curActivity,
     earnedSquadronExp: periods.reduce((s, p) => s + p.exp, 0),
     ratingArc: tuning.playerRating.joiner.arc,
     ratingHist: tuning.playerRating.joiner.hist,

@@ -44,9 +44,9 @@ mods/demo-new-mbt/
       │     └─ us_mbt_demo.blk             # ② 载具物理、装甲、炮塔、武器配置（文本 BLK 自动编译）
       ├─ char.vromfs.bin/
       │  └─ config/
-      │     ├─ wpcost.blk.patch.jsonc      # ③ 价格、研发点、权重、改装件（用 cloneBlock 最快）
-      │     ├─ shop.blk.patch.jsonc        # ④ 挂进对应国家科技树纵列位置
-      │     └─ unittags.blk.patch.jsonc    # ④ 注册载具类型、机库车位、试车场与标签
+      │     ├─ wpcost.blk.patch.blk        # ③ 价格、研发点、权重、改装件（用 @clone: 最快；也兼容 .patch.jsonc）
+      │     ├─ shop.blk.patch.blk          # ④ 挂进对应国家科技树纵列位置
+      │     └─ unittags.blk.patch.blk      # ④ 注册载具类型、机库车位、试车场与标签
       ├─ lang.vromfs.bin/
       │  └─ lang/
       │     └─ units.csv.patch.csv         # ⑤ 中英文名称（_shop、_0、_1、_2）
@@ -68,7 +68,7 @@ mods/demo-new-mbt/
 
 ## 3. 银狮研发车 vs `gift` 商城礼包车（以及 AI 机器人池准入规则）
 
-在 `wpcost.blk.patch.jsonc` 和 `shop.blk.patch.jsonc` 中，你可以自由决定这辆新车是走**常规银狮研发线**还是走**本地网页商城礼包**：
+在 `wpcost.blk.patch.blk` 和 `shop.blk.patch.blk`（或 `.patch.jsonc`）中，你可以自由决定这辆新车是走**常规银狮研发线**还是走**本地网页商城礼包**：
 
 ### 方式 A：常规银狮科技树研发车（推荐希望 AI 也能开这辆车出战时使用）
 

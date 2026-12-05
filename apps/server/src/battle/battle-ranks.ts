@@ -10,6 +10,7 @@ import type { CatalogueVehicle } from '../game-data/datasets/vehicle-catalogue.t
 import type { GameModeDeclaration, ModeDifficulty, UnitClass } from '../game-modes/catalogue/game-mode-declaration.ts';
 import { vehicleTypeById, vehicleTypeOfClass, type VehicleType } from '../research/vehicle-types.ts';
 import type { BotAircraftLoadout } from './bot-aircraft-loadouts.ts';
+import type { BotTankLoadout } from './bot-tank-loadouts.ts';
 
 const COUNTRY_PREFIX = 'country_';
 
@@ -23,12 +24,23 @@ export interface BotPoolEntry {
   readonly country: string;
   readonly weight: number;
   readonly aircraftLoadout?: BotAircraftLoadout;
+  readonly tankLoadout?: BotTankLoadout;
 }
 
 export interface CustomBotsPool {
   readonly tanks: readonly BotPoolEntry[];
   readonly aircrafts: readonly BotPoolEntry[];
   readonly ships: readonly BotPoolEntry[];
+}
+
+/** Offline tank pool weights by vehicle class (`tuning/ground-ai.jsonc` `lineupWeights`). */
+export interface TankLineupWeights {
+  readonly spaa: number;
+  readonly lightTank: number;
+  readonly tankDestroyer: number;
+  readonly heavyTank: number;
+  readonly mediumTank: number;
+  readonly other: number;
 }
 
 export interface BotPoolQuery {
@@ -117,14 +129,25 @@ function lineupVehicleMrank(
   return vehicleMrank(vehicle, difficulty, requiredClass) + (mrankDeltas.get(vehicle.name) ?? 0);
 }
 
+/**
+ * Without `tankWeights` every pool entry keeps the stock weight of 1.
+ */
 export function selectCustomBots(
-  vehicles: readonly CatalogueVehicle[], query: BotPoolQuery, aircraftLoadouts?: ReadonlyMap<string, BotAircraftLoadout>,
+  vehicles: readonly CatalogueVehicle[],
+  query: BotPoolQuery,
+  aircraftLoadouts?: ReadonlyMap<string, BotAircraftLoadout>,
+  tankWeights?: TankLineupWeights,
+  tankLoadouts?: ReadonlyMap<string, BotTankLoadout>,
 ): CustomBotsPool {
   const allowed = new Set(query.allowedClasses);
   const orderedCountries = [...new Set(query.countries.map((c) => (c.startsWith(COUNTRY_PREFIX) ? c : `${COUNTRY_PREFIX}${c}`)))];
   const aircrafts = allowed.has('aircraft') ? pickCategoryPool(vehicles, orderedCountries, 'aircraft', query) : [];
+  const rawTanks = allowed.has('tank') ? pickCategoryPool(vehicles, orderedCountries, 'tank', query, tankWeights) : [];
   return {
-    tanks: allowed.has('tank') ? pickCategoryPool(vehicles, orderedCountries, 'tank', query) : [],
+    tanks: tankLoadouts ? rawTanks.map((entry) => {
+      const tankLoadout = tankLoadouts.get(entry.name);
+      return tankLoadout === undefined ? entry : { ...entry, tankLoadout };
+    }) : rawTanks,
     aircrafts: query.requiredClass === 'aircraft' && aircraftLoadouts ? aircrafts.map((entry) => {
       const aircraftLoadout = aircraftLoadouts.get(entry.name);
       return aircraftLoadout === undefined ? entry : { ...entry, aircraftLoadout };
@@ -138,6 +161,7 @@ function pickCategoryPool(
   orderedCountries: readonly string[],
   category: 'tank' | 'aircraft' | 'ship',
   query: BotPoolQuery,
+  tankWeights?: TankLineupWeights,
 ): BotPoolEntry[] {
   const countrySet = new Set(orderedCountries);
   const eligible = vehicles.filter((vehicle) =>
@@ -161,13 +185,14 @@ function pickCategoryPool(
     return mrank >= query.minMrank && mrank <= query.maxMrank;
   });
   const source = inWindow.length > 0 ? inWindow : sortedByCloseness.slice(0, query.limitPerType);
-  return roundRobinByCountry(source, orderedCountries, query.limitPerType);
+  return roundRobinByCountry(source, orderedCountries, query.limitPerType, (vehicle) => tankPoolWeight(vehicle, tankWeights));
 }
 
 function roundRobinByCountry(
   vehicles: readonly CatalogueVehicle[],
   orderedCountries: readonly string[],
   limit: number,
+  weightOf: (vehicle: CatalogueVehicle) => number,
 ): BotPoolEntry[] {
   const buckets = new Map<string, CatalogueVehicle[]>(orderedCountries.map((country) => [country, []]));
   for (const vehicle of vehicles) buckets.get(vehicle.country)?.push(vehicle);
@@ -177,13 +202,23 @@ function roundRobinByCountry(
     for (const country of orderedCountries) {
       const vehicle = buckets.get(country)?.[index];
       if (!vehicle) continue;
-      out.push({ name: vehicle.name, country: stripCountryPrefix(country), weight: 1 });
+      out.push({ name: vehicle.name, country: stripCountryPrefix(country), weight: weightOf(vehicle) });
       added = true;
       if (out.length >= limit) break;
     }
     if (!added) break;
   }
   return out;
+}
+
+function tankPoolWeight(vehicle: CatalogueVehicle, weights: TankLineupWeights | undefined): number {
+  if (weights === undefined) return 1;
+  if (vehicle.unitClass === 'exp_SPAA') return weights.spaa;
+  if (vehicle.isLightTank) return weights.lightTank;
+  if (vehicle.unitClass === 'exp_tank_destroyer') return weights.tankDestroyer;
+  if (vehicle.unitClass === 'exp_heavy_tank') return weights.heavyTank;
+  if (vehicle.unitClass === 'exp_tank') return weights.mediumTank;
+  return weights.other;
 }
 
 function unitClassOfVehicleType(type: VehicleType | undefined): UnitClass | undefined {

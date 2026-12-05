@@ -80,8 +80,10 @@ export function homeBar(
         detail: t('launch.versionDetail', { version: state.actualVersion ?? t('source.versionUnknown') }),
         primary: { label: t('launch.check'), onClick: actions.checkVersion },
       };
-    case 'failed':
-      return { tone: 'bad', title: t(`errors.${state.error ?? 'launch_failed'}`), primary: retry };
+    case 'failed': {
+      const key = `errors.${state.error ?? 'launch_failed'}` as const;
+      return { tone: 'bad', title: state.errorParams ? t(key, state.errorParams) : t(key), primary: retry };
+    }
     case 'ready':
       break;
   }

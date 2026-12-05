@@ -5,7 +5,7 @@
  *   investMode:t           the modification being researched, empty = none (AircraftInfo+0x100)
  *   investModePrev:t       the modification whose research just finished (+0x108)
  *   tierNumber:i           the highest open modification tier (script is_tier_available)
- *   spareAircraftsCount:i  spares the player has for this vehicle
+ *   spareAircraftsCount:i  owned spares in the saved profile, encoded as a negative i64 on the wire
  *   excessExp:i64          banked modification research points (+0x70)
  *   freeRepairs:i64        free repairs used (0x941cef; shop_get_free_repairs_used at 0x17a4b80)
  */
@@ -53,6 +53,19 @@ export function spareCount(profile: BlkBlock, vehicle: string): number {
 export function setSpareCount(profile: BlkBlock, vehicle: string, count: number): void {
   const entry = vehicleEntry(profile, vehicle);
   if (entry) setParam(entry, SPARES, { type: 'int', value: count });
+}
+
+/** SpareAircraftStat reads i64 and clears positive values. The getter negates the stat
+ * (aces.exe 2.61.0.58 0x9447bb, 0x94f7ab, 0x17abe70). */
+export function clientHangarSpares(hangar: BlkBlock): BlkBlock {
+  const blocks = hangar.blocks.map((vehicle) => {
+    const count = findParam(vehicle, SPARES)?.value;
+    if (count?.type !== 'int') return vehicle;
+    const clientVehicle = { ...vehicle, params: [...vehicle.params] };
+    setParam(clientVehicle, SPARES, { type: 'int64', value: -BigInt(count.value) });
+    return clientVehicle;
+  });
+  return { ...hangar, blocks };
 }
 
 /** Uses one free repair on an owned vehicle if it still has an allowance. */

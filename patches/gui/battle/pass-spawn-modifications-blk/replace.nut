@@ -1,8 +1,10 @@
   function sendWtoAircraftAndWeaponRequest(requestData, isSilent = false) {
     let wtoNdb = require("nestdb")
-    if (!wtoNdb.ndbExists(["wto", "activeBattle"]))
+    if (!wtoNdb.ndbExists(["wto", "activeBattle"])) {
+      this.wtoLastBackup = null
       return requestAircraftAndWeaponWithSpare(requestData, requestData.idInCountry,
         requestData.respBaseId, requestData.spareUid)
+    }
     let wtoBattle = wtoNdb.ndbTryRead(["wto", "activeBattle"])
     let wtoGuiRespawn = require("guiRespawn")
     let wtoChardRes = require("chardResearch")
@@ -86,14 +88,27 @@
     wtoBlk.enabledMods = ";".join(wtoEnabledMods)
     wtoBlk.disabledMods = ";".join(wtoDisabledMods)
     wtoBlk.isSilentPreview = isSilent ? "1" : "0"
-    if (!isSilent && (requestData?.spareUid ?? "") != "" && wtoUnitName != "") {
-      let prevSpares = wtoBattle?.usedSpares ?? {}
-      prevSpares[wtoUnitName] <- (prevSpares?[wtoUnitName] ?? 0) + 1
-      wtoBattle.usedSpares <- prevSpares
-      wtoNdb.ndbWrite(["wto", "activeBattle"], wtoBattle)
+    // Keep backup metadata off requestData so checkReady()'s u.isEqual(lastRequestData, getSelectedRequestData()) stays true.
+    local wtoBackupToken = null
+    if (!isSilent) {
+      let source = this.getWtoBackupSourceForRequest(requestData)
+      let backup = this.getWtoBackupToken(requestData, source)
+      if (backup == null)
+        return -1
+      if (backup != "") {
+        wtoBackupToken = backup
+        wtoBlk.wtoBackup = backup
+      }
+      if (source == "vehicle") {
+        this.universalSpareUidForRespawn = ""
+        requestData.spareUid = ""
+      }
     }
-    return wtoGuiRespawn.requestAircraftAndWeaponWithSlots(requestData, requestData.idInCountry,
+    let wtoTaskId = wtoGuiRespawn.requestAircraftAndWeaponWithSlots(requestData, requestData.idInCountry,
       requestData.respBaseId, requestData.spareUid, wtoBlk, DataBlock())
+    if (wtoTaskId >= 0)
+      this.wtoLastBackup = wtoBackupToken
+    return wtoTaskId
   }
 
   function requestAircraftAndWeapon(requestData) {

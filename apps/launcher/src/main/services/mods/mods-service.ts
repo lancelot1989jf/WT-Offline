@@ -17,6 +17,7 @@ import { AppError } from '@shared/errors.ts';
 import type { InstallRecord } from '@shared/schemas/install.ts';
 import { ModPresetTransferSchema, type ModListItem, type ModsStateView } from '@shared/schemas/mods.ts';
 import { readJsonOr, writeJsonAtomic } from '../../util/atomic-json.ts';
+import { rememberDialogPath, resolveDialogDefaultPath } from '../../util/dialog-paths.ts';
 import { getSettings, updateSettings } from '../config/settings-store.ts';
 import { listCopies } from '../install/install-record.ts';
 import { resourcePaths } from '../resources/resource-paths.ts';
@@ -236,8 +237,10 @@ export async function exportModPreset(
   if (!preset) throw new AppError('mods_preset_invalid');
 
   const safeName = preset.name.replace(/[^A-Za-z0-9\u4e00-\u9fa5._-]+/g, '-').replace(/^-+|-+$/g, '') || 'preset';
+  const defaultDir = await resolveDialogDefaultPath('mod-preset');
+  const fileName = `${safeName}.wto-mods-preset.json`;
   const dialogOptions = {
-    defaultPath: `${safeName}.wto-mods-preset.json`,
+    defaultPath: defaultDir ? join(defaultDir, fileName) : fileName,
     filters: [{ name: 'WTOffline Mod Preset', extensions: ['json'] }],
   };
   const choice = window
@@ -252,6 +255,7 @@ export async function exportModPreset(
     enabled: { ...preset.enabled },
   };
   await writeFile(choice.filePath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+  await rememberDialogPath('mod-preset', choice.filePath);
   return { path: choice.filePath };
 }
 
@@ -260,9 +264,11 @@ export async function importModPreset(
   window: BrowserWindow | null,
 ): Promise<{ readonly imported: boolean; readonly state: ModsStateView }> {
   const copy = await requireCopy(copyId);
+  const defaultPath = await resolveDialogDefaultPath('mod-preset');
   const dialogOptions = {
     properties: ['openFile'] as Array<'openFile'>,
     filters: [{ name: 'WTOffline Mod Preset', extensions: ['json'] }],
+    ...(defaultPath ? { defaultPath } : {}),
   };
   const choice = window
     ? await dialog.showOpenDialog(window, dialogOptions)
@@ -270,6 +276,7 @@ export async function importModPreset(
   if (choice.canceled || !choice.filePaths[0]) {
     return { imported: false, state: await buildModsStateView(copy) };
   }
+  await rememberDialogPath('mod-preset', choice.filePaths[0]);
 
   let parsedRaw: unknown;
   try {
@@ -309,6 +316,7 @@ export async function setModsFolder(copyId: string, folderPath: string | null): 
     }
   }
   await updateSettings({ modsFolder: folderPath });
+  if (folderPath !== null) await rememberDialogPath('mods-folder', folderPath);
   const copy = await requireCopy(copyId);
   return buildModsStateView(copy);
 }

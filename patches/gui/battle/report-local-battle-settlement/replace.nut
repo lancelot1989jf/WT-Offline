@@ -61,9 +61,12 @@ function buildWtoBattleReport(wtoBattle, res) {
     strikeBlk.time = strike.time.tofloat()
   }
   let sparesBlk = blk.addNewBlock("spares")
-  foreach (spUnit, spCnt in (wtoBattle?.usedSpares ?? {}))
-    if (spUnit != "" && spCnt > 0)
-      sparesBlk[spUnit] = spCnt.tointeger()
+  foreach (use in (battleLog?.spares ?? [])) {
+    let useBlk = sparesBlk.addNewBlock("spawn")
+    useBlk.slot = use.slot.tointeger()
+    useBlk.unit = use.unit
+    useBlk.backup = use.backup
+  }
   return blk
 }
 

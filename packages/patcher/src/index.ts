@@ -58,9 +58,34 @@ export {
   isHardlinkableResource,
   type HardlinkResourceRules,
 } from './hardlink-resources.ts';
+export {
+  GAME_AI_ARCHIVE_FOLDER,
+  GAME_AI_CONFIG_FILE,
+  GAME_PACK_FILE,
+  rebuildGamePack,
+  type GamePackResult,
+  type GroundAiBuildInputs,
+} from './ground-ai/game-pack.ts';
+export {
+  compileGroundAiConfigDas,
+  GROUND_AI_DRIVE_MODES,
+  GROUND_AI_MODES,
+  isGroundAiActive,
+  type GroundAiConfig,
+  type GroundAiDriveMode,
+  type GroundAiLoadoutConfig,
+  type GroundAiMode,
+} from './ground-ai/ground-ai-config.ts';
 export { rebuildGuiPack, type AppliedGuiPatch, type GuiPackResult } from './gui-pack.ts';
 export { loadGuiPatches, type GuiScriptEdit, type GuiScriptPatch, type GuiScriptVariant } from './gui-patch-definition.ts';
-export { ENGINE_SETTINGS_PATH, EXTRA_STORE_BUNDLE_GUID_MAP, EXTRA_STORE_BUNDLE_GUIDS, rebuildMainPack, type MainPackResult } from './main-pack.ts';
+export {
+  AI_LIST_PATH,
+  ENGINE_SETTINGS_PATH,
+  EXTRA_STORE_BUNDLE_GUID_MAP,
+  EXTRA_STORE_BUNDLE_GUIDS,
+  rebuildMainPack,
+  type MainPackResult,
+} from './main-pack.ts';
 export { redirectAddresses, type AddressChange } from './network/address-rewrite.ts';
 export { hostPort, localEndpoint, localUrl, type LocalEndpoint } from './network/local-endpoint.ts';
 export { NETWORK_HOOK_LIBRARY, networkHookSettings } from './network/network-hook.ts';

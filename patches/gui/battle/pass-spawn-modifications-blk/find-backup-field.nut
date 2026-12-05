@@ -1,0 +1,2 @@
+  lastRequestData = null
+  lastSpawnUnitName = ""

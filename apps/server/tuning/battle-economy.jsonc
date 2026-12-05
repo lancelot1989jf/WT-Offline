@@ -49,6 +49,10 @@
   // Naval mission score per point of damage dealt: official ("0.15 -> 0.18", same update).
   "navalDamageScorePerPoint": 0.18,
 
+  // Offline Air Arcade balance. Damage pays proportionally to health removed from an enemy
+  // mini-base. The final hit also earns the destruction score.
+  "bombingZone": { "damageScore": 150, "destructionScore": 30 },
+
   // The score at which an event pays exactly one reference kill (warpoints.blk aKill), by victim
   // group. ground 180 and air 450 are the official base kill scores; naval 216 is the official
   // example of a boat destruction ("now awarded with 216 points instead of 180").

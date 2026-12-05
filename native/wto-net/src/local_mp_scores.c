@@ -9,6 +9,8 @@
  *                              group: ground, air, naval, human (the victim's; the capturer's own
  *                              for capture)
  *   wtoScore_damagePerPoint    naval award damage
+ *   wtoScore_zoneDamage        health removed from an enemy mini-base in Air Arcade
+ *   wtoScore_zoneDestruction   final hit on an enemy mini-base in Air Arcade
  *   wtoScore_aiMul             victims that are not players (warpoints.blk aiKillK)
  * A missing key scores 0, so nothing here carries a score of its own.
  */

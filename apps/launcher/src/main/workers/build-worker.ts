@@ -8,15 +8,18 @@ import {
   computeModsBuildFingerprint,
   copyPlayerDecalCache,
   CORE_BUILD_PACKS,
+  GAME_PACK_FILE,
+  isGroundAiActive,
   playerDecalCacheProblem,
   prepareOptionalStockPacks,
   readPlayerDecalIndexFiles,
   readStockGameFiles,
   syncExternalModFiles,
   writeGameCopy,
+  type GameCopyBuild,
   type GameCopyFile,
 } from '@wto/patcher';
-import { multiVehiclePackIds } from '@wto/server';
+import { loadGroundAiTuning, multiVehiclePackIds } from '@wto/server';
 import type { BuildCommand, BuildReply, BuildRequest } from './build-protocol.ts';
 
 let prepared: {
@@ -61,13 +64,34 @@ function resolveOrderedMods(modsDir: string | undefined, enabledModIds: readonly
   return ordered;
 }
 
+function logModBuildSummary(result: GameCopyBuild): void {
+  if (result.gamePack) {
+    console.info(`[build] injected ${result.gamePack.modules.length} ground AI module(s) into ${result.gamePack.archiveFolder}`);
+  }
+  if (result.mods.enabledModIds.length === 0) return;
+  console.info(
+    `[build] applied ${result.mods.enabledModIds.length} mod(s): ${result.mods.enabledModIds.join(', ')} ` +
+    `(pack overlays=${result.mods.packOverlays.length}, addons=${result.mods.addonMounts.length}, ` +
+    `gui=${result.mods.guiPatches.applied.length} ok/${result.mods.guiPatches.failures.length} failed, ` +
+    `exe=${result.mods.exePatches.applied.length} ok/${result.mods.exePatches.failures.length} failed)`,
+  );
+  for (const failure of [...result.mods.guiPatches.failures, ...result.mods.exePatches.failures]) {
+    console.warn(`[build] mod "${failure.modId}" patch "${failure.patchId}" skipped: ${failure.reason}`);
+  }
+}
+
 function build(request: BuildRequest): void {
   checkBuildLocation(request);
   const decalCache = importedDecals(request.decalCache);
   const decalIndexFiles = decalCache ? readPlayerDecalIndexFiles(decalCache) : undefined;
   const enabledMods = resolveOrderedMods(request.modsDir, request.enabledModIds);
-  const touchedPacks = touchedClientPacks(enabledMods);
-  const optionalPacksInBuild = touchedPacks.filter((pack) => !CORE_BUILD_PACKS.has(pack));
+  const groundAiConfig = loadGroundAiTuning(request.dataPath, console.info, enabledMods);
+  const groundAiActive = isGroundAiActive(groundAiConfig);
+  const touchedSet = new Set<ModdableClientPack>(
+    touchedClientPacks(enabledMods).filter((pack) => !CORE_BUILD_PACKS.has(pack)),
+  );
+  if (groundAiActive) touchedSet.add(GAME_PACK_FILE);
+  const optionalPacksInBuild = [...touchedSet];
   const extraStockPacks = optionalPacksInBuild.length > 0
     ? prepareOptionalStockPacks(request.copyPath, request.stockPath, optionalPacksInBuild)
     : undefined;
@@ -83,6 +107,7 @@ function build(request: BuildRequest): void {
     hookLogging: request.hookLogging,
     ...(enabledMods.length > 0 ? { mods: enabledMods } : {}),
     ...(extraStockPacks ? { extraStockPacks } : {}),
+    groundAi: { scriptsFolder: request.groundAiScripts, config: groundAiConfig },
   });
   const unavailable = [...result.exePatches.failures, ...result.guiPatches.failures, ...result.nativeModules.failures];
   const accepted = new Set(request.acceptedUnavailable);
@@ -91,18 +116,12 @@ function build(request: BuildRequest): void {
     send({ kind: 'failed', error: 'launch_build_unavailable' });
     return;
   }
-  if (result.mods.enabledModIds.length > 0) {
-    console.info(
-      `[build] applied ${result.mods.enabledModIds.length} mod(s): ${result.mods.enabledModIds.join(', ')} ` +
-      `(pack overlays=${result.mods.packOverlays.length}, addons=${result.mods.addonMounts.length}, ` +
-      `gui=${result.mods.guiPatches.applied.length} ok/${result.mods.guiPatches.failures.length} failed, ` +
-      `exe=${result.mods.exePatches.applied.length} ok/${result.mods.exePatches.failures.length} failed)`,
-    );
-    for (const failure of [...result.mods.guiPatches.failures, ...result.mods.exePatches.failures]) {
-      console.warn(`[build] mod "${failure.modId}" patch "${failure.patchId}" skipped: ${failure.reason}`);
-    }
-  }
-  const fingerprint = computeModsBuildFingerprint(enabledMods, request.port, request.patches);
+  logModBuildSummary(result);
+  const fingerprint = computeModsBuildFingerprint(
+    enabledMods,
+    request.port,
+    `${request.patches}|groundAi=${JSON.stringify(groundAiConfig)}`,
+  );
   prepared = { request, files: result.files, decalCache, enabledMods, optionalPacksInBuild, fingerprint };
   send({ kind: 'prepared', total: prepared.files.length });
 }

@@ -15,16 +15,20 @@
 
 #include "local_mp_values.h"
 
+#define LMP_REL32_CALL_SIZE            (1 + sizeof(int32_t))  /* x64 E8 + signed displacement */
+
 #define LMP_GUI_STATE_PILOT_CONTROL     2
 #define LMP_GUI_STATE_CA_SELECT         6
 #define LMP_GUI_STATE_CA_READY          8
 
 #define LMP_EXP_EVENT_CAPTURE_ZONE      2u
+#define LMP_EXP_EVENT_DESTROY_ZONE      3u
 #define LMP_EXP_EVENT_KILL              5u
 #define LMP_EXP_EVENT_KILL_GROUND       6u
 #define LMP_EXP_EVENT_ASSIST            9u
-#define LMP_EXP_EVENT_CRITICAL_HIT      10u
 #define LMP_EXP_EVENT_HIT               13u
+#define LMP_EXP_EVENT_DAMAGE_ZONE       17u
+#define LMP_EXP_EVENT_INEFFECTIVE_HIT   20u
 #define LMP_EXP_EVENT_UNIT_DAMAGE       24u
 #define LMP_EXP_EVENT_SEVERE_DAMAGE     35u
 #define LMP_EXP_EVENT_KILL_HUMAN        39u
@@ -181,6 +185,8 @@
 #define LMP_MPI_MSG_OFF_OBJ             0x08u
 #define LMP_MPI_MSG_OFF_ID              0x20u
 #define LMP_MPI_MSG_UNIT_RESPAWN        0xf030u
+/* Unit::onEvent switch case for the decoded projectile feedback sent to the HUD. */
+#define LMP_MPI_MSG_HIT_FEEDBACK        0xf0c2u
 #define LMP_NAMEMAP_OFF_ENTRIES         0x00u
 #define LMP_NAMEMAP_OFF_COUNT           0x08u
 #define LMP_NAMEMAP_OFF_TAIL_PAGE       0x10u

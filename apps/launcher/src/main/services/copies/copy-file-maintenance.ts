@@ -7,7 +7,8 @@ import type { Copies, GameFolderInspection, InstallRecord } from '@shared/schema
 import type { MaintenanceProgress } from '@shared/schemas/maintenance.ts';
 import { inspectGameFolder } from '../game-folder/inspect-game-folder.ts';
 import { sameVolume } from '../game-folder/inspect-target-folder.ts';
-import { copyPlannedFiles, planCopy, type CopyPlan } from '../install/copy-game.ts';
+import { readClientMarker, writeClientMarker } from '../install/client-marker.ts';
+import { copyPlannedFiles, isInSkippedSourceFolder, planCopy, type CopyPlan } from '../install/copy-game.ts';
 import {
   fileHash,
   linkVerifiedResource,
@@ -21,19 +22,9 @@ import { canonicalCopyPath, copyPathContains, listCopies, updateCopyRecord } fro
 import { checkPatches } from '../install/patch-check.ts';
 import { STOCK_BACKUP_FOLDER } from '../install/stock-backup.ts';
 import { changeCopyFiles, fileInfo, stagedPath } from './change-copy-files.ts';
+import { readSource } from './copy-source.ts';
 
 export type Report = (phase: MaintenanceProgress['phase'], doneBytes?: number, totalBytes?: number) => void;
-
-export async function readSource(record: InstallRecord): Promise<GameFolderInspection | null> {
-  if (!record.sourcePath) return null;
-  try {
-    const game = await inspectGameFolder(record.sourcePath);
-    return game.missingFiles.length > 0 ? null : game;
-  } catch (error) {
-    if (error instanceof AppError) return null;
-    throw error;
-  }
-}
 
 export function isNewer(source: GameFolderInspection | null, version: string | null): boolean {
   return !!source?.version && !!version && compareVersions(source.version, version) > 0;
@@ -67,7 +58,10 @@ export async function updateFromSource(record: InstallRecord, root: string, sign
   const linked = record.hardlinkedFiles ?? [];
   const linkedPaths = new Set(linked.map(key));
   const preserveHardlinks = await updatePreservesSpaceSaving(record, game, root);
-  const remove = [...new Set([...(record.sourceFiles ?? []), ...linked])].filter((name) => !found.has(key(name)));
+  // Older installs may have tracked files in folders that source scans now skip.
+  const remove = [...new Set([...(record.sourceFiles ?? []), ...linked])].filter(
+    (name) => !found.has(key(name)) && !isInSkippedSourceFolder(name),
+  );
   const { copy, linksToStage, hardlinkedFiles } = await planUpdateFiles(
     game.path, root, dataPath, plan, linkedPaths, preserveHardlinks, signal,
   );
@@ -76,7 +70,7 @@ export async function updateFromSource(record: InstallRecord, root: string, sign
   signal.throwIfAborted();
   const check = await checkPatches(game.path, record.dataPath);
   signal.throwIfAborted();
-  return changeCopyFiles(root, async (incoming) => {
+  const updated = await changeCopyFiles(root, async (incoming) => {
     report('copying', 0, copy.totalBytes);
     let lastReport = 0;
     await copyPlannedFiles(game.path, incoming, copy, signal, ({ doneBytes }) => {
@@ -111,6 +105,13 @@ export async function updateFromSource(record: InstallRecord, root: string, sign
     lastCheckedAt: new Date().toISOString(), sourceFiles: inventory,
     ...(preserveHardlinks ? { hardlinkedFiles } : linked.length ? { hardlinkedFiles: [] } : {}),
   })));
+  if (!preserveHardlinks && linked.length > 0) {
+    const marker = await readClientMarker(root);
+    if (marker?.origin === 'hardlink' || (marker === null && record.method === 'copy')) {
+      await writeClientMarker(root, 'copy');
+    }
+  }
+  return updated;
 }
 
 interface UpdateFilePlan {
@@ -195,7 +196,7 @@ export async function compactCopy(record: InstallRecord, root: string, signal: A
   const total = candidates.reduce((bytes, file) => bytes + file.bytes, 0);
   const dataPath = await canonicalCopyPath(record.dataPath);
   const linked = new Map((record.hardlinkedFiles ?? []).map((path) => [key(path), path]));
-  return changeCopyFiles(root, async (incoming) => {
+  const updated = await changeCopyFiles(root, async (incoming) => {
     const replacements: string[] = [];
     const unchanged = new Map<string, BigIntStats>();
     let checked = 0;
@@ -232,6 +233,8 @@ export async function compactCopy(record: InstallRecord, root: string, signal: A
     report('applying', total, total);
     return { replace: replacements, remove: [] };
   }, () => updateCopyRecord(record.id, (latest) => ({ ...latest, hardlinkedFiles: [...linked.values()] })));
+  await writeClientMarker(root, 'hardlink');
+  return updated;
 }
 
 async function canShareVolume(sourcePath: string, root: string): Promise<boolean> {

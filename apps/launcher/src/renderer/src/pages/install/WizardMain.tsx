@@ -44,6 +44,8 @@ export function WizardMain({ wizard, supportedVersions }: { readonly wizard: Ins
           steamDataConfirmed={wizard.steamDataConfirmed}
           onSteamDataConfirmed={wizard.setSteamDataConfirmed}
           decalSource={wizard.decalSource}
+          decalAutoDetected={wizard.decalAutoDetected}
+          defaultDecalPath={wizard.decalProbePath}
           onDataPath={wizard.setDataPath}
           onDecalSource={wizard.setDecalSource}
           onError={wizard.report}

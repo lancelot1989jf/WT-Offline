@@ -3,7 +3,7 @@
 // Without it: the in-game payment window offers no free offline purchase.
 {
   "id": "online-shop/free-offline-payment-method",
-  "title": "游戏内支付方式窗口增加「老福爷付过了」免 GJN 直接购买选项",
+  "title": "Add a no-GJN direct claim option to the in-game payment dialog",
   "features": [
     "G-Currencies",
     "G-Premium account",

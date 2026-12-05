@@ -20,6 +20,7 @@ import { editPackBlks } from './pack-edit.ts';
 
 export const ENGINE_SETTINGS_PATH = 'config/settings.blk';
 export const GUI_CONFIG_PATH = 'config/gui.blk';
+export const AI_LIST_PATH = 'gamedata/ai/ailist.blk';
 const NETWORK_BLOCK = 'network';
 
 /**
@@ -46,10 +47,10 @@ export function rebuildMainPack(
   extraAddonFolders: readonly string[] = [],
 ): MainPackResult {
   let addresses: AddressChange[] = [];
-  const pack = editPackBlks(stockPack, [
+  const edits = [
     {
       path: ENGINE_SETTINGS_PATH,
-      edit: (root) => {
+      edit: (root: BlkBlock) => {
         const network = findBlock(root, NETWORK_BLOCK);
         if (!network) throw new Error(`${ENGINE_SETTINGS_PATH} has no "${NETWORK_BLOCK}" block; this game build differs from the verified ones`);
         addresses = redirectAddresses(network, endpoint, [NETWORK_BLOCK]);
@@ -58,9 +59,10 @@ export function rebuildMainPack(
     },
     {
       path: GUI_CONFIG_PATH,
-      edit: (root) => registerStoreBundleGuids(root, [...EXTRA_STORE_BUNDLE_GUIDS, ...extraBundles]),
+      edit: (root: BlkBlock) => registerStoreBundleGuids(root, [...EXTRA_STORE_BUNDLE_GUIDS, ...extraBundles]),
     },
-  ]);
+  ];
+  const pack = editPackBlks(stockPack, edits);
   return { pack, addresses };
 }
 

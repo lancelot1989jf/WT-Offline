@@ -39,7 +39,27 @@ export interface MultiVehiclePack extends VehiclePackContent {
   readonly vehicles: readonly string[];
 }
 
+export const DEFAULT_FREE_PAYMENT_LABEL: LocalizedText = {
+  zh: '直接获取',
+  en: 'Direct Claim',
+};
+
+const MAX_FREE_PAYMENT_LABEL_LENGTH = 64;
+const freePaymentLabelsByStore = new WeakMap<object, LocalizedText>();
+
+/** Associate a configured free payment label with a StoreCatalogue instance. */
+export function bindStoreFreePaymentLabel(store: object, label: LocalizedText): void {
+  freePaymentLabelsByStore.set(store, label);
+}
+
+/** Return the configured free payment label for a StoreCatalogue instance, falling back to the default. */
+export function freePaymentLabelForStore(store: object): LocalizedText {
+  return freePaymentLabelsByStore.get(store) ?? DEFAULT_FREE_PAYMENT_LABEL;
+}
+
 export interface StoreTuning {
+  /** Localized label for the no-GJN offline payment button in the game dialog, local store, and marketplace. */
+  readonly freePaymentLabel: LocalizedText;
   readonly goldenEaglePacks: readonly GoldenEaglePack[];
   readonly silverLionPacks: readonly SilverLionPack[];
   readonly premiumForGoldenEagles: readonly PremiumTier[];
@@ -53,6 +73,7 @@ export interface StoreTuning {
 }
 
 export function readStoreTuning(file: TuningReader): StoreTuning {
+  const freePaymentLabel = readFreePaymentLabel(file);
   const packs = file.object('vehiclePacks');
   const byRank = packs.list('byRank', (entry) => ({ upToRank: entry.int('upToRank', { min: 1 }), ...packContent(entry) }))
     .sort((a, b) => a.upToRank - b.upToRank);
@@ -66,6 +87,7 @@ export function readStoreTuning(file: TuningReader): StoreTuning {
 
   validateStoreUniqueness(goldenEaglePacks, silverLionPacks, premiumForGoldenEagles, premiumForGjn, multiVehiclePacks);
   return {
+    freePaymentLabel,
     goldenEaglePacks,
     silverLionPacks,
     premiumForGoldenEagles,
@@ -74,6 +96,27 @@ export function readStoreTuning(file: TuningReader): StoreTuning {
     vehiclePacksByRank: byRank,
     vehiclePacksByVehicle,
   };
+}
+
+function readFreePaymentLabel(file: TuningReader): LocalizedText {
+  const labelObj = file.object('freePaymentLabel');
+  return {
+    zh: readFreePaymentLabelPart(labelObj, 'zh'),
+    en: readFreePaymentLabelPart(labelObj, 'en'),
+  };
+}
+
+function readFreePaymentLabelPart(entry: TuningReader, key: 'zh' | 'en'): string {
+  const trimmed = entry.string(key).trim();
+  if (trimmed === '') {
+    throw new TuningError(`tuning file store.jsonc: freePaymentLabel.${key} must not be blank`);
+  }
+  if (trimmed.length > MAX_FREE_PAYMENT_LABEL_LENGTH) {
+    throw new TuningError(
+      `tuning file store.jsonc: freePaymentLabel.${key} must be at most ${MAX_FREE_PAYMENT_LABEL_LENGTH} characters`,
+    );
+  }
+  return trimmed;
 }
 
 /** The pack content for a vehicle: its own entry over the first rank tier that covers its rank (the last tier above the highest). */

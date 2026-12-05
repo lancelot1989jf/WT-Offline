@@ -11,7 +11,7 @@ import { exportDiagnostics, openLogsFolder } from '../services/diagnostics/diagn
 import { measureFolder } from '../services/game-folder/folder-size.ts';
 import { inspectGameFolder, requireFolder } from '../services/game-folder/inspect-game-folder.ts';
 import { inspectPickedTargetFolder } from '../services/game-folder/inspect-target-folder.ts';
-import { changeDecalSource, decalImportInProgress } from '../services/install/decals.ts';
+import { changeDecalSource, decalImportInProgress, detectDecalCacheSource } from '../services/install/decals.ts';
 import { cancelInstall, checkGameFolder, dataFolderProblem, installGame, installationInProgress } from '../services/install/install-game.ts';
 import { canonicalCopyPath, copyFolderMissing, createCopyDraft, hydrateCopiesStatus, listCopies, readInstallRecord, renameCopy, setCurrentCopy } from '../services/install/install-record.ts';
 import { readInstalledLab } from '../services/launch/lab-handoff.ts';
@@ -32,6 +32,7 @@ import {
 } from '../services/mods/mods-service.ts';
 import { resourcePaths } from '../services/resources/resource-paths.ts';
 import { changeSaveAccount, changeSaveResearch, copyOnlineData, createSave, discoverOnlineData, exportSave, getSaveAvatarChoices, getSaveAvatarPreview, getSaveDetails, getSaveList, getSaveResearch, importSelectedBackups, listSaveBackups, pickOfficialBackups, pickSaveArchive, previewSelectedBackups, removeSave, restoreSaveBackup, saveWriteInProgress, selectSave, setSaveCurrencies, takeSaveBackup, transferSave } from '../services/saves/manage-saves.ts';
+import { rememberDialogPath, resolveDialogDefaultPath } from '../util/dialog-paths.ts';
 import { broadcast, handle } from './register.ts';
 
 /** Registers the handler of every contract channel. One line per channel; the work is in services/. */
@@ -68,11 +69,18 @@ export function registerIpcHandlers(): void {
     BrowserWindow.fromWebContents(sender)?.close();
   });
 
-  handle('dialog:pickFolder', async ({ title }, sender) => {
+  handle('dialog:pickFolder', async ({ title, defaultPath }, sender) => {
     const window = BrowserWindow.fromWebContents(sender);
-    const options = { properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>, ...(title ? { title } : {}) };
+    const resolvedDefaultPath = await resolveDialogDefaultPath('folder', defaultPath);
+    const options = {
+      properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>,
+      ...(title ? { title } : {}),
+      ...(resolvedDefaultPath ? { defaultPath: resolvedDefaultPath } : {}),
+    };
     const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
-    return { path: result.canceled ? null : (result.filePaths[0] ?? null) };
+    const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+    if (chosen) await rememberDialogPath('folder', chosen);
+    return { path: chosen };
   });
 
   handle('install:prepareCopy', () => createCopyDraft());
@@ -156,6 +164,7 @@ export function registerIpcHandlers(): void {
     return updated;
   });
   handle('copies:cancelMaintenance', () => cancelMaintenance());
+  handle('decals:detectSource', async ({ path }) => ({ path: await detectDecalCacheSource(path) }));
 
   handle('saves:list', ({ copyId }) => getSaveList(copyId));
   handle('saves:details', ({ copyId, userId }) => getSaveDetails(copyId, userId));

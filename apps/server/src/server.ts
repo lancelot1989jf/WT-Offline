@@ -10,6 +10,7 @@ import { BattleEconomy } from './battle/battle-economy.ts';
 import { BattleMatchmaker } from './battle/battle-matchmaker.ts';
 import { BattleSessionStore } from './battle/battle-session-store.ts';
 import { selectBotAircraftLoadouts } from './battle/bot-aircraft-loadouts.ts';
+import { selectBotTankLoadouts } from './battle/bot-tank-loadouts.ts';
 import { actionTable } from './char/actions/action-table.ts';
 import { CharService } from './char/char-service.ts';
 import { ClanStore } from './clans/clan-store.ts';
@@ -31,6 +32,7 @@ import { DatasetCache } from './game-data/datasets/dataset-cache.ts';
 import { decorCatalogue } from './game-data/datasets/decor-catalogue.ts';
 import { externalItemSources } from './game-data/datasets/external-item-sources.ts';
 import { flightModelPresets } from './game-data/datasets/flight-model-presets.ts';
+import { tankBotAmmo } from './game-data/datasets/tank-bot-ammo.ts';
 import { itemCatalogue } from './game-data/datasets/item-catalogue.ts';
 import { multiplayerMissions, type MultiplayerMissions } from './game-data/datasets/multiplayer-missions.ts';
 import { shopCountries } from './game-data/datasets/shop-countries.ts';
@@ -58,6 +60,7 @@ import { Router } from './transport/router.ts';
 import { loadOrCreateCredentials } from './transport/tls/tls-certificate.ts';
 import { StoreCatalogue } from './store/store-catalogue.ts';
 import { StoreService } from './store/store-service.ts';
+import { bindStoreFreePaymentLabel } from './store/store-tuning.ts';
 import { TrainingCatalogue } from './training/training-completion.ts';
 import { TrafficLog } from './traffic-log/traffic-log.ts';
 import { loadTuning, type Tuning } from './tuning/tuning.ts';
@@ -173,6 +176,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   }, report);
   const webUi = new WebUiService(datasets.load(webIcons), labels, options.dataFolder, artwork);
   const botAircraftLoadouts = selectBotAircraftLoadouts(vehicles, datasets.load(flightModelPresets), equipment);
+  const botTankLoadouts = tuning.groundAi.mode === 'stock'
+    ? undefined
+    : selectBotTankLoadouts(vehicles, datasets.load(tankBotAmmo), tuning.groundAi.loadout);
   gameFiles.releasePacks();
 
   let matching: MatchingService | undefined;
@@ -188,6 +194,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     tuning.battle,
     spawnRules,
     botAircraftLoadouts,
+    tuning.groundAi.mode === 'stock' ? undefined : tuning.groundAi.lineupWeights,
+    botTankLoadouts,
     (ctx) => modRuntime.runBattleFilterMissions(ctx),
   );
   const economy = new BattleEconomy(
@@ -228,7 +236,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     webUi,
     new RegistrationService(accounts),
     new StoreService(accounts, profiles, catalogues.store, tuning.redeemCodes, options.port),
-    new MarketplaceService(accounts, profiles, catalogues.inventory, notifyInventoryChanged, tuning.marketplace),
+    new MarketplaceService(accounts, profiles, catalogues.inventory, notifyInventoryChanged, tuning.marketplace, tuning.store.freePaymentLabel),
     new InventoryService(accounts, profiles, catalogues.inventory),
     new LoginService(accounts),
     new CharService(actionTable({
@@ -303,12 +311,14 @@ function loadDomainCatalogues(
   localizedUnitNames: UnitNamesMap,
 ) {
   const classicItemDefs = datasets.load(itemCatalogue);
+  const store = new StoreCatalogue(vehicles, datasets.load(storeBundles), localizedUnitNames, labels, tuning.store);
+  bindStoreFreePaymentLabel(store, tuning.store.freePaymentLabel);
   return {
     crew: new CrewSkillCatalogue(datasets.load(crewSkillData)),
     decor: new DecorShop(datasets.load(decorCatalogue)),
     unlocks: new UnlockShop(datasets.load(unlockPrices)),
     items: new ItemCatalogue(classicItemDefs, tuning.limits.itemPiecesPerPurchase),
-    store: new StoreCatalogue(vehicles, datasets.load(storeBundles), localizedUnitNames, labels, tuning.store),
+    store,
     inventory: new InventoryCatalogue(vehicles, localizedUnitNames, datasets.load(externalItemSources), classicItemDefs, tuning),
     trophies: new TrophyCatalogue(vehicles, classicItemDefs, tuning.trophies),
     training: new TrainingCatalogue(datasets.load(trainingMissions)),

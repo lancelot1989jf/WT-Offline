@@ -118,7 +118,7 @@ console.log(formatBlkText(decodeBlk(getFile(ar, 'config/wpcost.blk'), { names: a
    ├─ gui-patches/                    #   GUI 脚本/模板/样式增量补丁（与本体 patches/gui 同格式）
    ├─ exe-patches/                    #   声明式 exe 补丁（与本体 patches/exe 同格式）
    ├─ files/                          #   可选：大型整合包附带的配套涂装/瞄具/音效/任务
-   └─ config-blk.patch.jsonc          #   可选：游戏根目录 config.blk 的增量补丁
+   └─ config-blk.patch.blk            #   可选：游戏根目录 config.blk 的增量补丁（也兼容 .patch.jsonc）
 ```
 
 ---
@@ -149,7 +149,7 @@ console.log(formatBlkText(decodeBlk(getFile(ar, 'config/wpcost.blk'), { names: a
 
 启动器扫描模组目录后会自动计算并展示能力徽标。**徽标是多选累加（非互斥）的**——例如同时包含数据包修改与服务端脚本的模组会同时显示 `data` 和 `script` 两个徽标，而 `official-map-selector` 会同时显示 `data`、`gui`、`script` 三个徽标：
 
-- **数据/资源（`data`）**：包含 `server/tuning/`、`client/packs/`、`client/addon/`、`client/files/` 或 `client/config-blk.patch.jsonc`（若模组仅含清单且无 `gui`/`script`/`exe`，也默认归类显示 `data`）；
+- **数据/资源（`data`）**：包含 `server/tuning/`、`client/packs/`、`client/addon/`、`client/files/` 或 `client/config-blk.patch.blk`（/ `.patch.jsonc`）（若模组仅含清单且无 `gui`/`script`/`exe`，也默认归类显示 `data`）；
 - **界面补丁（`gui`）**：包含 `client/gui-patches/`；
 - **服务端脚本（`script`）**：包含可执行服务端 JS/TS 入口脚本；
 - **二进制补丁（`exe`）**：包含 `client/exe-patches/`（高风险，且受离线核心隔离补丁锁保护）。

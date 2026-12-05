@@ -6,6 +6,7 @@ import { readBattleTuning } from '../battle/battle-tuning.ts';
 import { readNewProfileTuning } from '../profile/new-profile-tuning.ts';
 import { readResearchTuning } from '../research/research-tuning.ts';
 import { writeFileAtomic } from '../storage/atomic-file.ts';
+import { readGroundAiTuning, type GroundAiTuning } from './ground-ai-tuning.ts';
 import { tuningFiles, type TuningFiles } from './tuning-loader.ts';
 import { TuningError } from './tuning-reader.ts';
 
@@ -14,6 +15,7 @@ function values(files: TuningFiles) {
   const economy = readBattleEconomyTuning(files.read('battle-economy'));
   const newProfile = readNewProfileTuning(files.read('new-profile')).startingBalance;
   const research = readResearchTuning(files.read('research'));
+  const groundAi = readGroundAiTuning(files.read('ground-ai'));
   return {
     rewardMultiplierSilverLions: battle.rewardMultiplierSilverLions,
     rewardMultiplierResearchPoints: battle.rewardMultiplierResearchPoints,
@@ -22,6 +24,7 @@ function values(files: TuningFiles) {
     smallTeamsMaxPlayers: battle.smallTeamsMaxPlayers,
     brSpreadMrank: battle.brSpreadMrank,
     subModeChance: battle.subModeChance,
+    botPoolLimitPerType: battle.botPoolLimitPerType,
     tankBotRespawns: battle.tankBotRespawns,
     airBotRespawns: battle.airBotRespawns,
     strikeUcavSpawnScore: battle.strikeUcavSpawnScore,
@@ -30,11 +33,27 @@ function values(files: TuningFiles) {
     goldenEagles: newProfile.goldenEagles,
     preferLineSuccessor: research.preferLineSuccessor,
     autoTargetPick: research.autoTargetPick,
+    groundAi,
   };
 }
 
 type Editable = ReturnType<typeof values>;
-export type LauncherTuningPatch = { [K in keyof Editable]?: Editable[K] | undefined };
+type FlatKey = Exclude<keyof Editable, 'groundAi'>;
+type GroundAiSectionKey = Exclude<keyof GroundAiTuning, 'mode'>;
+
+export type GroundAiTuningPatch = {
+  readonly mode?: GroundAiTuning['mode'] | undefined;
+} & {
+  readonly [S in GroundAiSectionKey]?: {
+    readonly [K in keyof GroundAiTuning[S]]?: GroundAiTuning[S][K] | undefined;
+  } | undefined;
+};
+
+export type LauncherTuningPatch = {
+  readonly [K in FlatKey]?: Editable[K] | undefined;
+} & {
+  readonly groundAi?: GroundAiTuningPatch | undefined;
+};
 
 const fileOf = {
   rewardMultiplierSilverLions: 'battle',
@@ -44,6 +63,7 @@ const fileOf = {
   smallTeamsMaxPlayers: 'battle',
   brSpreadMrank: 'battle',
   subModeChance: 'battle',
+  botPoolLimitPerType: 'battle',
   tankBotRespawns: 'battle',
   airBotRespawns: 'battle',
   strikeUcavSpawnScore: 'battle',
@@ -52,7 +72,7 @@ const fileOf = {
   goldenEagles: 'new-profile',
   preferLineSuccessor: 'research',
   autoTargetPick: 'research',
-} as const satisfies Record<keyof Editable, string>;
+} as const satisfies Record<FlatKey, string>;
 
 interface OverrideFile {
   readonly path: string;
@@ -68,6 +88,11 @@ export function writeLauncherTuning(dataFolder: string, patch: LauncherTuningPat
   const { defaults, effective } = readLauncherTuning(dataFolder);
   const changes = new Map<string, OverrideFile>();
   for (const key of Object.keys(patch) as Array<keyof Editable>) {
+    if (key === 'groundAi') {
+      const groundPatch = patch.groundAi;
+      if (groundPatch) applyGroundAiPatch(dataFolder, groundPatch, defaults.groundAi, effective.groundAi, changes);
+      continue;
+    }
     if (!Object.hasOwn(fileOf, key)) throw new TuningError(`Unknown launcher tuning field ${key}`);
     const value = patch[key];
     if (value === undefined || value === effective[key]) continue;
@@ -100,6 +125,55 @@ export function writeLauncherTuning(dataFolder: string, patch: LauncherTuningPat
     throw error;
   }
   return { defaults, effective: updated };
+}
+
+function applyGroundAiPatch(
+  dataFolder: string,
+  patch: GroundAiTuningPatch,
+  defaults: GroundAiTuning,
+  effective: GroundAiTuning,
+  changes: Map<string, OverrideFile>,
+): void {
+  let file = changes.get('ground-ai');
+  const ensureFile = (): OverrideFile => {
+    if (!file) {
+      file = readOverride(join(dataFolder, 'tuning', 'ground-ai.jsonc'));
+      changes.set('ground-ai', file);
+    }
+    return file;
+  };
+
+  for (const key of Object.keys(patch) as Array<keyof GroundAiTuning>) {
+    if (!Object.hasOwn(defaults, key)) throw new TuningError(`Unknown ground AI tuning field ${key}`);
+    if (key === 'mode') {
+      const nextMode = patch.mode;
+      if (nextMode === undefined || nextMode === effective.mode) continue;
+      const target = ensureFile();
+      if (nextMode === defaults.mode) delete target.fields['mode'];
+      else target.fields['mode'] = nextMode;
+      continue;
+    }
+    const sectionPatch = patch[key];
+    if (!sectionPatch) continue;
+    const sectionDefaults = defaults[key] as Record<string, unknown>;
+    const sectionEffective = effective[key] as Record<string, unknown>;
+    for (const field of Object.keys(sectionPatch)) {
+      if (!Object.hasOwn(sectionDefaults, field)) {
+        throw new TuningError(`Unknown ground AI tuning field ${key}.${field}`);
+      }
+      const value = (sectionPatch as Record<string, unknown>)[field];
+      if (value === undefined || value === sectionEffective[field]) continue;
+      const target = ensureFile();
+      const existing = target.fields[key];
+      const sectionObj: Record<string, unknown> = existing !== null && typeof existing === 'object' && !Array.isArray(existing)
+        ? { ...(existing as Record<string, unknown>) }
+        : {};
+      if (value === sectionDefaults[field]) delete sectionObj[field];
+      else sectionObj[field] = value;
+      if (Object.keys(sectionObj).length > 0) target.fields[key] = sectionObj;
+      else delete target.fields[key];
+    }
+  }
 }
 
 function readOverride(path: string): OverrideFile {

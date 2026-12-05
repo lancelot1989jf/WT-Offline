@@ -20,9 +20,11 @@ import {
 
 const DEFAULT_SERVER_ENTRIES = ['server/index.ts', 'server/index.mjs', 'server/index.js'] as const;
 const DEFAULT_SERVER_TUNING_DIR = 'server/tuning';
-const BLK_PATCH_SUFFIX = '.patch.jsonc';
+const BLK_JSONC_PATCH_SUFFIX = '.patch.jsonc';
+const BLK_TEXT_PATCH_SUFFIX = '.patch.blk';
 const CSV_PATCH_SUFFIX = '.patch.csv';
-const CONFIG_BLK_PATCH_PATH = 'client/config-blk.patch.jsonc';
+const CONFIG_BLK_JSONC_PATCH_PATH = 'client/config-blk.patch.jsonc';
+const CONFIG_BLK_TEXT_PATCH_PATH = 'client/config-blk.patch.blk';
 
 export function discoverMods(modsRootDir: string): ModDiscoveryResult {
   if (!existsSync(modsRootDir)) return { mods: [], errors: [] };
@@ -93,9 +95,18 @@ export function inspectModContent(rootDir: string, manifest: ModManifest): ModCo
     ? listRelativeFiles(filesDir)
     : [];
 
-  const configBlkPatch = isFile(join(rootDir, ...CONFIG_BLK_PATCH_PATH.split('/')))
-    ? CONFIG_BLK_PATCH_PATH
-    : undefined;
+  const hasConfigJsonc = isFile(join(rootDir, ...CONFIG_BLK_JSONC_PATCH_PATH.split('/')));
+  const hasConfigBlk = isFile(join(rootDir, ...CONFIG_BLK_TEXT_PATCH_PATH.split('/')));
+  if (hasConfigJsonc && hasConfigBlk) {
+    throw new Error(
+      `cannot provide both "${CONFIG_BLK_JSONC_PATCH_PATH}" and "${CONFIG_BLK_TEXT_PATCH_PATH}"; choose one format`,
+    );
+  }
+  const configBlkPatch = hasConfigBlk
+    ? CONFIG_BLK_TEXT_PATCH_PATH
+    : hasConfigJsonc
+      ? CONFIG_BLK_JSONC_PATCH_PATH
+      : undefined;
 
   const badges = computeRiskBadges({
     hasData: serverTuningFiles.length > 0 || packOperations.length > 0 || hasClientAddon || clientFiles.length > 0 || configBlkPatch !== undefined,
@@ -147,19 +158,33 @@ function scanClientPackOperations(rootDir: string): ModPackOperation[] {
   if (!isDirectory(packsRoot)) return [];
 
   const ops: ModPackOperation[] = [];
+  const seenBlkPatchTargets = new Map<string, string>();
   for (const pack of MODDABLE_CLIENT_PACKS) {
     const packDir = join(packsRoot, ...pack.split('/'));
     if (!isDirectory(packDir)) continue;
     for (const rel of listRelativeFiles(packDir)) {
       const sourceRelativePath = `client/packs/${pack}/${rel}`;
-      if (rel.toLowerCase().endsWith(BLK_PATCH_SUFFIX)) {
+      const lower = rel.toLowerCase();
+      if (lower.endsWith(BLK_JSONC_PATCH_SUFFIX) || lower.endsWith(BLK_TEXT_PATCH_SUFFIX)) {
+        const suffixLen = lower.endsWith(BLK_TEXT_PATCH_SUFFIX)
+          ? BLK_TEXT_PATCH_SUFFIX.length
+          : BLK_JSONC_PATCH_SUFFIX.length;
+        const targetPath = rel.slice(0, -suffixLen);
+        const key = `${pack}:${targetPath.toLowerCase()}`;
+        const existingSource = seenBlkPatchTargets.get(key);
+        if (existingSource) {
+          throw new Error(
+            `cannot provide both "${existingSource}" and "${sourceRelativePath}" for "${pack}/${targetPath}"; choose one format`,
+          );
+        }
+        seenBlkPatchTargets.set(key, sourceRelativePath);
         ops.push({
           pack,
-          targetPath: rel.slice(0, -BLK_PATCH_SUFFIX.length),
+          targetPath,
           action: 'blk-patch',
           sourceRelativePath,
         });
-      } else if (rel.toLowerCase().endsWith(CSV_PATCH_SUFFIX)) {
+      } else if (lower.endsWith(CSV_PATCH_SUFFIX)) {
         ops.push({
           pack,
           targetPath: rel.slice(0, -CSV_PATCH_SUFFIX.length),

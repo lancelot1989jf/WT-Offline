@@ -1,19 +1,28 @@
-import { readdir, rm } from 'node:fs/promises';
-import { isAbsolute, join, parse, relative } from 'node:path';
-import { app } from 'electron';
+import { isAbsolute, relative } from 'node:path';
 import { isInSteamLibrary } from '@wto/patcher';
 import { AppError } from '@shared/errors.ts';
 import type { Copies, InstallRecord } from '@shared/schemas/install.ts';
 import type { MaintenanceInfo, MaintenanceProgress, MaintenanceRequest } from '@shared/schemas/maintenance.ts';
+import { detectHardlinkedResources, readClientMarker } from '../install/client-marker.ts';
 import { installationInProgress } from '../install/install-game.ts';
-import { canonicalCopyPath, copyPathContains, listCopies, removeCopyRecord, steamLibraryNeedsConfirmation, updateCopyRecord } from '../install/install-record.ts';
+import { canonicalCopyPath, listCopies, steamLibraryNeedsConfirmation, updateCopyRecord } from '../install/install-record.ts';
 import { checkPatches } from '../install/patch-check.ts';
-import { STOCK_BACKUP_FOLDER } from '../install/stock-backup.ts';
 import { gameProcessRunning, launchInProgress } from '../launch/launch-controller.ts';
 import { readInstalledLab } from '../launch/lab-handoff.ts';
 import { localServerReady } from '../launch/local-server.ts';
-import { fileInfo } from './change-copy-files.ts';
-import { compactCopy, convertibleCopy, isNewer, readSource, repair, updateFromSource, updatePreservesSpaceSaving, type Report } from './copy-file-maintenance.ts';
+import { compactCopy, convertibleCopy, isNewer, repair, updateFromSource, updatePreservesSpaceSaving, type Report } from './copy-file-maintenance.ts';
+import {
+  canDeleteCopyFiles,
+  canRestoreStock,
+  checkedRoot,
+  failLocation,
+  removeCopy,
+  resolveClientOrigin,
+  withCanonicalSources,
+} from './copy-removal.ts';
+import { readSource, setCopySource } from './copy-source.ts';
+
+export { canDeleteCopyFiles, canRestoreStock, resolveClientOrigin } from './copy-removal.ts';
 
 let current: {
   stop: AbortController;
@@ -34,9 +43,23 @@ export function cancelMaintenance(): void {
 }
 
 export async function maintenanceInfo(id: string): Promise<MaintenanceInfo> {
-  const record = await requireCopy(id);
-  const source = await readSource(record);
-  const [copyPath, dataPath] = await Promise.all([canonicalCopyPath(record.copyPath), canonicalCopyPath(record.dataPath)]);
+  const registry = await listCopies();
+  const record = registry.copies.find((copy) => copy.id === id);
+  if (!record) throw new AppError('copy_not_found');
+  const [source, copyPath, dataPath, canonicalCopies] = await Promise.all([
+    readSource(record),
+    canonicalCopyPath(record.copyPath),
+    canonicalCopyPath(record.dataPath),
+    withCanonicalSources(registry.copies),
+  ]);
+  const [diskMarker, hasHardlinkedResources, canRestoreAndRemove] = await Promise.all([
+    readClientMarker(copyPath),
+    detectHardlinkedResources(copyPath),
+    canRestoreStock(record, copyPath),
+  ]);
+  const clientOrigin = resolveClientOrigin(record, diskMarker);
+  const canDeleteFiles = canDeleteCopyFiles(record, copyPath, clientOrigin, registry.copies) &&
+    canDeleteCopyFiles(record, copyPath, clientOrigin, canonicalCopies);
   const copyInSteam = isInSteamLibrary(record.copyPath) || isInSteamLibrary(copyPath);
   const dataInSteam = isInSteamLibrary(record.dataPath) || isInSteamLibrary(dataPath);
   return {
@@ -46,6 +69,10 @@ export async function maintenanceInfo(id: string): Promise<MaintenanceInfo> {
     spaceSavingAvailable: source !== null && await convertibleCopy(record, source, record.copyPath),
     steamConfirmationRequired: steamLibraryNeedsConfirmation(record, copyPath, dataPath),
     steamLocations: copyInSteam || dataInSteam ? { copyPath, dataPath, copyInSteam, dataInSteam } : null,
+    clientOrigin,
+    hasHardlinkedResources,
+    canDeleteFiles,
+    canRestoreAndRemove,
   };
 }
 
@@ -92,13 +119,28 @@ export async function maintainCopy(
 async function performMaintenance(request: MaintenanceRequest, signal: AbortSignal, report: Report): Promise<Copies> {
   const { id, operation, steamLocations } = request;
   const record = await requireCopy(id);
+  if (operation === 'set-source') return setCopySource(record, request.sourcePath);
+  if (operation === 'delete') {
+    return removeCopy(
+      record,
+      {
+        deleteFiles: request.deleteFiles === true,
+        restoreStock: request.restoreStock === true,
+        deleteData: request.deleteData === true,
+      },
+      signal,
+      report,
+      labServerUses,
+    );
+  }
+
   const root = await checkedRoot(record);
   const dataPath = await canonicalCopyPath(record.dataPath);
   const needsConfirmation = steamLibraryNeedsConfirmation(record, root, dataPath);
   if (await gameProcessRunning(signal) || await labServerUses(root)) throw new AppError('maintenance_busy');
   signal.throwIfAborted();
 
-  if (operation !== 'confirm-steam' && operation !== 'delete' && needsConfirmation) {
+  if (operation !== 'confirm-steam' && needsConfirmation) {
     throw new AppError('launch_steam_confirmation_required');
   }
 
@@ -120,9 +162,6 @@ async function performMaintenance(request: MaintenanceRequest, signal: AbortSign
       return updateFromSource(record, root, signal, report);
     case 'compact':
       return compactCopy(record, root, signal, report);
-    case 'delete':
-      report('applying');
-      return remove(record, root, request.deleteData);
   }
 }
 
@@ -130,42 +169,6 @@ async function requireCopy(id: string): Promise<InstallRecord> {
   const record = (await listCopies()).copies.find((copy) => copy.id === id);
   if (!record) throw new AppError('copy_not_found');
   return record;
-}
-
-function failLocation(reason: string, details: Record<string, unknown>): never {
-  console.warn('[copies] maintenance_location:', reason, details);
-  throw new AppError('maintenance_location');
-}
-
-async function checkedRoot(record: InstallRecord): Promise<string> {
-  const root = await safeFolder(record.copyPath, true);
-  const backup = await canonicalCopyPath(record.stockBackupPath);
-  const expectedBackup = join(root, STOCK_BACKUP_FOLDER);
-  if (relative(expectedBackup, backup) !== '') {
-    failLocation('stock_backup_outside_copy', { root, expectedBackup, backup, recordedBackup: record.stockBackupPath });
-  }
-  if (record.sourcePath) {
-    const source = await canonicalCopyPath(record.sourcePath);
-    if (copyPathContains(source, root) || copyPathContains(root, source)) {
-      failLocation('copy_overlaps_source', { root, source, sourcePath: record.sourcePath });
-    }
-  }
-  return root;
-}
-
-async function safeFolder(path: string, steamAllowed = false): Promise<string> {
-  const root = await canonicalCopyPath(path);
-  const inSteam = isInSteamLibrary(path) || isInSteamLibrary(root);
-  const appPath = await canonicalCopyPath(app.getAppPath());
-  const userDataPath = await canonicalCopyPath(app.getPath('userData'));
-  if (!isAbsolute(path) || root === parse(root).root || (!steamAllowed && inSteam) ||
-      copyPathContains(root, appPath) || copyPathContains(root, userDataPath)) {
-    failLocation('unsafe_folder', { path, root, inSteam, steamAllowed, appPath, userDataPath });
-  }
-  if ((!steamAllowed || !inSteam) && (await fileInfo(path))?.isSymbolicLink()) {
-    failLocation('folder_is_symlink', { path, root });
-  }
-  return root;
 }
 
 async function labServerUses(root: string): Promise<boolean> {
@@ -179,39 +182,4 @@ async function recordCheck(record: InstallRecord, folder: string): Promise<Copie
   return updateCopyRecord(record.id, (copy) => ({
     ...copy, unavailablePatches: check.unavailable, lastCheckedAt: new Date().toISOString(),
   }));
-}
-
-async function remove(record: InstallRecord, root: string, deleteData: boolean): Promise<Copies> {
-  if (isInSteamLibrary(record.copyPath) || isInSteamLibrary(root)) {
-    if (deleteData) failLocation('delete_data_blocked_in_steam', { copyPath: record.copyPath, root });
-    return removeCopyRecord(record.id);
-  }
-
-  const data = deleteData ? await safeFolder(record.dataPath) : await canonicalCopyPath(record.dataPath);
-  const source = record.sourcePath ? await canonicalCopyPath(record.sourcePath) : null;
-  if (deleteData && ((source && (copyPathContains(data, source) || copyPathContains(source, data))) ||
-      (relative(data, root) !== '' && copyPathContains(data, root)))) {
-    failLocation('delete_data_overlaps_source_or_copy', { root, data, source });
-  }
-  if (!deleteData && copyPathContains(root, data)) {
-    await removeExcept(root, data);
-  } else {
-    await rm(root, { recursive: true, force: true });
-  }
-  if (deleteData && !copyPathContains(root, data)) await rm(data, { recursive: true, force: true });
-  return removeCopyRecord(record.id);
-}
-
-/** Keep the data folder in place when it was chosen inside this copy. */
-async function removeExcept(folder: string, kept: string): Promise<void> {
-  if (relative(folder, kept) === '' || !(await fileInfo(folder))) return;
-  for (const entry of await readdir(folder, { withFileTypes: true })) {
-    const path = join(folder, entry.name);
-    if (copyPathContains(path, kept)) {
-      if (!entry.isDirectory()) failLocation('kept_data_ancestor_not_directory', { folder, kept, path });
-      await removeExcept(path, kept);
-    } else {
-      await rm(path, { recursive: true, force: true });
-    }
-  }
 }

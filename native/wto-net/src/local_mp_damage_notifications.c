@@ -38,7 +38,7 @@ typedef struct DamageNotice {
 /* All hooked producers deliver synchronously; thread-local slots keep nested calls isolated. */
 static __declspec(thread) const DamageNotice *active_notice;
 static __declspec(thread) const uint8_t *active_avionics_unit;
-static __declspec(thread) const uint8_t *active_hit_event;
+static __declspec(thread) const void *active_hit_victim;
 
 static BarrelDamageFn original_barrel_damage;
 static FireUpdateFn original_fire_update;
@@ -56,26 +56,24 @@ static int suppressed_avionics_logged;
 static int suppressed_optic_logged;
 static int suppressed_parts_logged;
 static int suppressed_enemy_mpi_logged;
+static int damage_hooks_queued;
 
-/* The unit the local player's MPlayer controls, falling back to g_hero when MPlayer is absent. */
-static const uint8_t *local_controlled_unit(void)
+static const uint8_t *local_mplayer(void)
 {
-    const uint8_t *mplayer = g_local_mp_mplayer ? *g_local_mp_mplayer : NULL;
-    const uint8_t *unit = mplayer != NULL ? (const uint8_t *)((ControlledUnitFn)g_lmp.mplayer_controlled_unit)(mplayer) : NULL;
+    return g_local_mp_mplayer != NULL ? *g_local_mp_mplayer : NULL;
+}
 
-    if (unit != NULL)
-        return unit;
-    return g_local_mp_hero != NULL ? *g_local_mp_hero : NULL;
+static const uint8_t *controlled_unit(const uint8_t *mplayer)
+{
+    return mplayer != NULL ? ((ControlledUnitFn)g_lmp.mplayer_controlled_unit)(mplayer) : NULL;
 }
 
 static int is_local_controlled_unit(const uint8_t *unit)
 {
-    const uint8_t *controlled;
-
-    if (unit == NULL)
-        return 0;
-    controlled = local_controlled_unit();
-    return controlled != NULL && unit == controlled;
+    const uint8_t *controlled = controlled_unit(local_mplayer());
+    if (controlled == NULL && g_local_mp_hero != NULL)
+        controlled = *g_local_mp_hero;
+    return unit != NULL && unit == controlled;
 }
 
 static int is_controlled_damage(const DamageNotice *notice)
@@ -88,25 +86,41 @@ static int is_controlled_damage(const DamageNotice *notice)
     return is_local_controlled_unit((const uint8_t *)unit);
 }
 
-/*
- * Enemy parts-list and hit-camera special-event feedback belong to the local player's own attacks
- * (including in-flight munitions fired before switching to a drone or support plane) or to the
- * watched unit while spectating.
- */
-static int is_local_or_watched_attacker(const uint8_t *offender)
+static const uint8_t *owning_mplayer(const uint8_t *unit)
 {
-    const uint8_t *owner_mp;
-    const uint8_t *watched;
+    return unit != NULL ? *(const uint8_t *const *)(unit + LMP_UNIT_OFF_MPLAYER) : NULL;
+}
 
-    if (offender == NULL)
+static const uint8_t *watched_unit(const uint8_t *mplayer)
+{
+    if (mplayer == NULL || mplayer[LMP_MP_OFF_GUI_STATE] == LMP_GUI_STATE_PILOT_CONTROL
+        || !*g_lmp.respawn_spectator_active)
+        return NULL;
+    return *(const uint8_t *const *)g_lmp.watched_hero;
+}
+
+/* The owner check also covers projectiles fired before switching to a support vehicle. */
+int local_mp_is_view_hit(const uint8_t *attacker, const uint8_t *victim)
+{
+    const uint8_t *mplayer = local_mplayer();
+    if (attacker == NULL || attacker == victim || mplayer == NULL)
         return 0;
-    if (is_local_controlled_unit(offender))
-        return 1;
-    owner_mp = *(const uint8_t *const *)(offender + LMP_UNIT_OFF_MPLAYER);
-    if (local_mp_is_local_mplayer(owner_mp))
-        return 1;
-    watched = g_lmp.watched_hero != NULL ? *(const uint8_t *const *)g_lmp.watched_hero : NULL;
-    return watched != NULL && offender == watched;
+
+    const uint8_t *owner = owning_mplayer(attacker);
+    if (owner != NULL && owner == owning_mplayer(victim))
+        return 0;
+    return owner == mplayer || attacker == controlled_unit(mplayer)
+        || attacker == watched_unit(mplayer);
+}
+
+int local_mp_has_enemy_hit_feedback(void)
+{
+    return active_hit_victim != NULL;
+}
+
+int local_mp_damage_notifications_ready(void)
+{
+    return damage_hooks_queued;
 }
 
 static uint8_t __fastcall hook_barrel_damage(void *damage, const uint8_t *impact)
@@ -194,66 +208,51 @@ static uint64_t __fastcall hook_exit_optic_view(void *camera, int32_t arg2, uint
 
 static uint64_t __fastcall hook_unit_on_event(void *unit, const uint8_t *event, void *arg3, void *arg4)
 {
-    const uint8_t *previous = active_hit_event;
+    const void *previous = active_hit_victim;
     uint64_t result;
 
-    if (event != NULL && local_mp_is_host())
-        active_hit_event = event;
+    active_hit_victim = NULL;
+    if (unit != NULL && event != NULL && local_mp_is_host()
+        && *(const uint16_t *)(event + g_lmp.mpi_msg_id_off) == LMP_MPI_MSG_HIT_FEEDBACK) {
+        const uint8_t *attacker = *(const uint8_t *const *)(event + g_lmp.hit_event_offender);
+        const uint8_t *victim = unit;
+        if (local_mp_is_view_hit(attacker, victim) &&
+            (victim[LMP_UNIT_OFF_ARMY] == 0 || victim[LMP_UNIT_OFF_ARMY] != attacker[LMP_UNIT_OFF_ARMY]))
+            active_hit_victim = unit;
+    }
     result = original_unit_on_event(unit, event, arg3, arg4);
-    active_hit_event = previous;
+    active_hit_victim = previous;
     return result;
 }
 
-static int should_drop_hit_parts_feedback(void)
+static int should_drop_hit_parts_feedback(const uint8_t *victim)
 {
-    const uint8_t *event = active_hit_event;
-    const uint8_t *offender;
-
-    if (event == NULL || !local_mp_is_host())
-        return 0;
-    offender = *(const uint8_t *const *)(event + g_lmp.hit_event_offender);
-    if (is_local_or_watched_attacker(offender))
+    if (!local_mp_is_host() || (victim != NULL && victim == active_hit_victim))
         return 0;
     if (suppressed_parts_logged < SUPPRESSED_LOG_LIMIT) {
         ++suppressed_parts_logged;
-        log_line("local_mp: dropped enemy parts feedback from a non-local attacker");
+        log_line("local_mp: dropped enemy parts feedback without a matching local enemy hit");
     }
     return 1;
 }
 
 static void __fastcall hook_enqueue_enemy_parts(void *hud, const uint8_t *victim, const void *info)
 {
-    if (should_drop_hit_parts_feedback())
+    if (should_drop_hit_parts_feedback(victim))
         return;
     original_enqueue_enemy_parts(hud, victim, info);
 }
 
 static void __fastcall hook_hit_cam_important(void *hud, const uint8_t *victim, const void *info)
 {
-    if (should_drop_hit_parts_feedback())
+    if (should_drop_hit_parts_feedback(victim))
         return;
     original_hit_cam_important(hud, victim, info);
 }
 
-static int is_local_or_watched_mplayer(const uint8_t *mp)
-{
-    const uint8_t *watched;
-    const uint8_t *watched_mp;
-
-    if (mp == NULL)
-        return 0;
-    if (local_mp_is_local_mplayer(mp))
-        return 1;
-    watched = g_lmp.watched_hero != NULL ? *(const uint8_t *const *)g_lmp.watched_hero : NULL;
-    if (watched == NULL)
-        return 0;
-    watched_mp = *(const uint8_t *const *)(watched + LMP_UNIT_OFF_MPLAYER);
-    return watched_mp != NULL && mp == watched_mp;
-}
-
 static void __fastcall hook_naval_hit_state(void *hud, const uint8_t *victim, const void *info)
 {
-    if (should_drop_hit_parts_feedback())
+    if (should_drop_hit_parts_feedback(victim))
         return;
     original_naval_hit_state(hud, victim, info);
 }
@@ -268,9 +267,10 @@ static void __fastcall hook_local_mpi_dispatch(void *proxy, const uint8_t *msg, 
     if (msg != NULL && local_mp_is_host()) {
         uint16_t msg_id = *(const uint16_t *)(msg + g_lmp.mpi_msg_id_off);
         if (msg_id == (uint16_t)g_lmp.enemy_part_dmg_mpi_id || msg_id == (uint16_t)g_lmp.enemy_part_hit_mpi_id) {
-            uint8_t pid = (uint8_t)(recipient_pid & 0xffu);
+            uint8_t pid = (uint8_t)recipient_pid;
             const uint8_t *recipient_mp = local_mp_find_mplayer(-1, pid);
-            if (!is_local_or_watched_mplayer(recipient_mp)) {
+            const uint8_t *mplayer = local_mplayer();
+            if (recipient_mp == NULL || (recipient_mp != mplayer && recipient_mp != owning_mplayer(watched_unit(mplayer)))) {
                 if (suppressed_enemy_mpi_logged < SUPPRESSED_LOG_LIMIT) {
                     ++suppressed_enemy_mpi_logged;
                     log_line("local_mp: dropped enemy part damage MPI 0x%04x for non-local pid %u",
@@ -303,5 +303,6 @@ int install_local_mp_damage_notification_hooks(void)
         log_line("local_mp: local_mp_damage_notifications skipped: barrel and breech deliver addresses differ");
         return 0;
     }
-    return local_mp_queue_hooks("local_mp_damage_notifications", hooks, sizeof(hooks) / sizeof(hooks[0]));
+    damage_hooks_queued = local_mp_queue_hooks("local_mp_damage_notifications", hooks, sizeof(hooks) / sizeof(hooks[0]));
+    return damage_hooks_queued;
 }

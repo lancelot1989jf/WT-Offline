@@ -8,7 +8,9 @@
     "K-Player damage notices"
   ],
   "requires": [
-    "local_mp_core"
+    "local_mp_core",
+    "local_mp_players",
+    "local_mp_kills"
   ],
   "sites": {
     // Damage handler prologue reads the impact's tagged unit reference.
@@ -169,6 +171,22 @@
             "pattern": "40 84 ed 74 ?? 48 8b 15 ?? ?? ?? ?? 48 8b 0d ?? ?? ?? ?? 48 39 d7 75 ??",
             "captures": {
               "watched_hero": { "offset": 8, "type": "rel32" }
+            }
+          }
+        }
+      ]
+    },
+    // guiSpectator.onSpectatorMode implementation writes the active respawn spectator byte.
+    // 2.61.0.37: 0x1a46070 -> 0x7bb9e16; 2.61.0.58: 0x1a4e830 -> 0x7bcb2a6.
+    "respawn_spectator": {
+      "variants": [
+        {
+          "written_for": "2.61.0.37",
+          "locate": {
+            "method": "signature",
+            "pattern": "89 ca 84 c9 74 ?? 48 8b 05 ?? ?? ?? ?? c6 80 ?? ?? ?? ?? 01 88 15 ?? ?? ?? ?? 48 8b 0d ?? ?? ?? ?? 48 85 c9 74 ??",
+            "captures": {
+              "active": { "offset": 22, "type": "rel32" }
             }
           }
         }

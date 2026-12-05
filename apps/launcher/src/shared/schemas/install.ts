@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+/** Self-described origin of an offline client folder recorded in wtoffline/client.json. */
+export const CLIENT_ORIGINS = ['copy', 'hardlink', 'in-place'] as const;
+export const ClientOriginSchema = z.enum(CLIENT_ORIGINS);
+export type ClientOrigin = z.output<typeof ClientOriginSchema>;
+
 /** What the launcher found in a folder the player chose as their War Thunder installation. */
 export const GameFolderInspectionSchema = z.object({
   path: z.string(),
@@ -16,6 +21,10 @@ export const GameFolderInspectionSchema = z.object({
   hasOfflineBackup: z.boolean(),
   /** True when the folder is already patched for offline use but lacks a wtoffline/stock backup. */
   needsStockSource: z.boolean(),
+  /** Client origin recorded in wtoffline/client.json when present and valid, or null otherwise. */
+  clientOrigin: ClientOriginSchema.nullable().optional(),
+  /** True when at least one eligible read-only resource pack has multiple hard links (nlink >= 2). */
+  hasHardlinkedResources: z.boolean().optional(),
 });
 export type GameFolderInspection = z.output<typeof GameFolderInspectionSchema>;
 
@@ -143,6 +152,18 @@ export const InstallProgressSchema = z.object({
   totalBytes: z.number(),
   doneFiles: z.number(),
   totalFiles: z.number(),
+  /** Actual bytes written to disk during copying (excludes hard-linked files). */
+  copiedBytes: z.number().nonnegative().optional(),
+  /** Total bytes planned to be written to disk during copying (excludes hard-linked files). */
+  copyTotalBytes: z.number().nonnegative().optional(),
+  /** Bytes shared via hard links so far (occupies no extra disk space). */
+  linkedBytes: z.number().nonnegative().optional(),
+  /** Total bytes planned to be shared via hard links. */
+  linkTotalBytes: z.number().nonnegative().optional(),
+  /** Number of hard-linked files created so far. */
+  linkedFiles: z.number().nonnegative().optional(),
+  /** Total number of files planned to be shared via hard links. */
+  linkTotalFiles: z.number().nonnegative().optional(),
 });
 export type InstallProgress = z.output<typeof InstallProgressSchema>;
 
@@ -150,7 +171,7 @@ export type InstallProgress = z.output<typeof InstallProgressSchema>;
 export const InstallRecordSchema = z.object({
   id: CopyIdSchema,
   name: CopyNameSchema,
-  /** Recorded only for a separate source copied during installation. */
+  /** Separate online installation used as the read-only update source. */
   sourcePath: z.string().min(1).nullable(),
   method: z.enum(INSTALL_METHODS),
   copyPath: z.string(),
@@ -173,6 +194,8 @@ export const InstallRecordSchema = z.object({
   sourceFiles: z.array(z.string().min(1)).optional(),
   /** Relative resource paths linked to the source and detached on a version update. */
   hardlinkedFiles: z.array(z.string().min(1)).optional(),
+  /** Client origin read from wtoffline/client.json when registering an existing folder. */
+  detectedOrigin: ClientOriginSchema.optional(),
   /** Runtime check hydrated when listing copies (never persisted to copies.json): true if copyPath or core game files are missing on disk. */
   folderMissing: z.boolean().optional(),
 });

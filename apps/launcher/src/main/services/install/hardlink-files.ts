@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, type BigIntStats } from 'node:fs';
 import { link, lstat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { isHardlinkableResource } from '@wto/patcher';
 import { AppError } from '@shared/errors.ts';
+import type { InstallProgress } from '@shared/schemas/install.ts';
+import type { CopyPlan } from './copy-game.ts';
 
 export type ResourceMatchResult =
   | { readonly status: 'already-linked'; readonly copyStamp: BigIntStats; readonly sourceStamp: BigIntStats }
@@ -82,4 +86,28 @@ export async function linkVerifiedResource(source: string, target: string, verif
 function sameIdentityAndContents(left: BigIntStats, right: BigIntStats): boolean {
   return right.isFile() && left.dev === right.dev && left.ino === right.ino &&
     left.size === right.size && left.mtimeNs === right.mtimeNs;
+}
+
+/** Collect and stat every eligible read-only resource pack in `plan` before hard-linking. */
+export async function prepareHardlinks(
+  source: string,
+  plan: CopyPlan,
+  signal: AbortSignal,
+  report: (progress: InstallProgress) => void,
+): Promise<ReadonlyMap<string, BigIntStats>> {
+  const candidates = plan.files.filter((file) => isHardlinkableResource(file.relativePath, file.bytes));
+  const totalBytes = candidates.reduce((total, file) => total + file.bytes, 0);
+  const links = new Map<string, BigIntStats>();
+  let doneBytes = 0;
+  let doneFiles = 0;
+  report({ phase: 'verifying', doneBytes, totalBytes, doneFiles, totalFiles: candidates.length });
+  for (const file of candidates) {
+    const verified = await statHardlinkResource(join(source, file.relativePath), file.bytes, signal);
+    if (verified) links.set(file.relativePath, verified);
+    doneBytes += file.bytes;
+    doneFiles += 1;
+    report({ phase: 'verifying', doneBytes, totalBytes, doneFiles, totalFiles: candidates.length });
+  }
+  if (!links.size) throw new AppError('hardlink_no_match');
+  return links;
 }

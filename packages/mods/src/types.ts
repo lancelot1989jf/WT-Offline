@@ -53,7 +53,7 @@ export type PackFileAction = 'blk-patch' | 'csv-patch' | 'file';
 
 export interface ModPackOperation {
   readonly pack: ModdableClientPack;
-  /** Target path inside the pack (without .patch.jsonc / .patch.csv suffix). */
+  /** Target path inside the pack (without .patch.blk / .patch.jsonc / .patch.csv suffix). */
   readonly targetPath: string;
   readonly action: PackFileAction;
   /** Path relative to the mod root folder. */
@@ -72,7 +72,7 @@ export interface ModContentSummary {
   readonly addonRelativeFiles: readonly string[];
   /** Relative paths under client/files (mapped into the game copy root). */
   readonly clientFiles: readonly string[];
-  /** Optional relative path to client/config-blk.patch.jsonc. */
+  /** Optional relative path to client/config-blk.patch.blk or client/config-blk.patch.jsonc. */
   readonly configBlkPatch?: string;
   readonly badges: readonly ModRiskBadge[];
 }
