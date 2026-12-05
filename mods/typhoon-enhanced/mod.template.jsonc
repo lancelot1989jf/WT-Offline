@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "wtoffline.typhoon-enhanced",
+  "name": {
+    "zh-CN": "台风 · 飞行性能、干扰物与双联挂载",
+    "en": "Typhoon Performance, Countermeasures and Twin AAM Loadouts"
+  },
+  "version": "1.1.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "整合原台风强化，并为英、德、意六款台风的 2、4、5、6、8、9、10、12 号挂点提供双联 AIM-120C-5、AIM-120D 和 MICA-EM。新增挂载随本机的 AIM-120C-5 改装解锁。",
+    "en": "Combines the original Typhoon performance and countermeasure changes with twin AIM-120C-5, AIM-120D and MICA-EM options on slots 2, 4, 5, 6, 8, 9, 10 and 12. The added options unlock with the aircraft's existing AIM-120C-5 modification."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"],
+  "conflicts": ["wtoffline.typhoon-performance"]
+}
