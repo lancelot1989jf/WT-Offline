@@ -2,7 +2,7 @@
   // Powered time from the second stage's ignition.
   "sustainSeconds": 20,
   "cruiseMach": 1.5,
-  // Second-stage effect pair from stock 2.61.0.58 cn_yj91_l_111.blk.
+  // Stock 2.61.0.58 exhaust from cn_yj91_l_111.blk and smoke from su_kh_59.blk.
   "sustainFireEffect": "fires_exhaust_jet_mach_discs_med",
-  "sustainSmokeEffect": "trail_jet"
+  "sustainSmokeEffect": "smoke_rocket_tail_short_med_optical"
 }

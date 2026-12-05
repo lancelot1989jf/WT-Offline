@@ -1,0 +1,15 @@
+{
+  "id": "brimstone/replay-mach",
+  "title": "Expose the projectile Mach filter in replay sensor view",
+  "features": ["M-Replays"],
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "reactivegui/hud/spectator/sensorfilters.nut",
+      "edits": [
+        { "find": "find-import.nut", "replace": "replace-import.nut" },
+        { "find": "find-speed.nut", "replace": "replace-speed.nut" }
+      ]
+    }
+  ]
+}

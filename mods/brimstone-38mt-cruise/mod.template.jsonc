@@ -5,11 +5,11 @@
     "zh-CN": "硫磺石 · Kh-38MT 双段巡航",
     "en": "Brimstone with Kh-38MT Internals · Two-Stage Cruise"
   },
-  "version": "1.0.3",
+  "version": "1.0.4",
   "author": "Codex",
   "description": {
-    "zh-CN": "沿用 v1.0.2 的锁定、制导和操控配置。首段 4 秒，第二段点火后推进 20 秒，两段各用独立尾焰和航迹，低空巡航目标约为 Mach 1.5。",
-    "en": "Uses the v1.0.2 seeker, guidance and handling. Four seconds of boost and 20 seconds of sustain use separate exhaust and trails, with a nominal low-altitude Mach 1.5 cruise target."
+    "zh-CN": "首段 4 秒，第二段点火后推进 20 秒，低空巡航目标约为 Mach 1.5。恢复基础尾焰和烟迹，第二段叠加独立特效。回放传感器视角可开启马赫数读数。",
+    "en": "Four seconds of boost and 20 seconds of sustain with a nominal low-altitude Mach 1.5 target. Restores base exhaust and smoke, adds a second-stage effect and exposes Mach in the replay sensor filters."
   },
   "api_version": "0.1-experimental",
   "game_versions": ["2.61.0.58"],

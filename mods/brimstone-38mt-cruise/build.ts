@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { constants, copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { cloneBlock, decodeBlk, emptyBlock, encodeBlk, findBlock, findParam, setParam, type BlkBlock } from '../../packages/blk/src/index.ts';
+import { decodeBlk, emptyBlock, encodeBlk, findBlock, findParam, setParam, type BlkBlock } from '../../packages/blk/src/index.ts';
 import { parseJsonc } from '../../packages/jsonc/src/index.ts';
 
 const PROJECTILE = 'client/packs/aces.vromfs.bin/gamedata/weapons/rocketguns/uk_brimstone_dm.blk';
@@ -70,21 +70,19 @@ function applyCruise(rocket: BlkBlock, tuning: FlightTuning): void {
 }
 
 function applyStageTrails(rocket: BlkBlock, tuning: FlightTuning): void {
-  // Stock 2.61.0.58 su_kh_59.blk uses repeated, stage-specific tracerTrail blocks.
-  const boost = emptyBlock('tracerTrail');
-  boost.params = rocket.params.filter(({ name }) => TRAIL_PARAMS.has(name));
-  rocket.params = rocket.params.filter(({ name }) => !TRAIL_PARAMS.has(name));
-  setParam(boost, 'hasTracerTrail', { type: 'bool', value: true });
-  // Mount both emitters at the offset from the stock 2.61.0.58 uk_brimstone_dm.blk.
-  setParam(boost, 'effectOffset', { type: 'point3', value: [-0.95, 0, 0] });
+  // The 2.61.0.58 client loads the main effect separately from named tracer trails.
+  // Keep the base exhaust and smoke at the stock Brimstone emitter offset.
+  setParam(rocket, 'hasTracerTrail', { type: 'bool', value: true });
+  setParam(rocket, 'effectOffset', { type: 'point3', value: [-0.95, 0, 0] });
 
-  const sustain = cloneBlock(boost);
-  setParam(boost, 'inactiveAtStage2', { type: 'bool', value: true });
+  // Stock two-stage projectiles use this flag to add an effect during sustain.
+  const sustain = emptyBlock('tracerTrail');
+  sustain.params = rocket.params.filter(({ name }) => TRAIL_PARAMS.has(name));
   setParam(sustain, 'inactiveAtStage1', { type: 'bool', value: true });
   setParam(sustain, 'fireEffect', { type: 'string', value: tuning.sustainFireEffect });
   setParam(sustain, 'smokeEffect', { type: 'string', value: tuning.sustainSmokeEffect });
   setParam(sustain, 'hazeEffect', { type: 'string', value: '' });
-  rocket.blocks.push(boost, sustain);
+  rocket.blocks.push(sustain);
 }
 
 function buildProjectile(source: Uint8Array): Uint8Array {
@@ -106,6 +104,7 @@ function writeMod(destination: string, projectile: Uint8Array): void {
     const target = join(destination, PROJECTILE);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, projectile, { flag: 'wx' });
+    cpSync(new URL('./client/gui-patches', import.meta.url), join(destination, 'client', 'gui-patches'), { recursive: true });
     const pendingManifest = join(destination, '.mod.jsonc.tmp');
     copyFileSync(new URL('./mod.template.jsonc', import.meta.url), pendingManifest, constants.COPYFILE_EXCL);
     renameSync(pendingManifest, join(destination, 'mod.jsonc'));
@@ -121,6 +120,6 @@ const base = values.base
   : fileURLToPath(new URL('../../out/versions/1.0.2/brimstone-38mt-internals', import.meta.url));
 const destination = values.out
   ? resolve(values.out)
-  : fileURLToPath(new URL('../../out/versions/1.0.3/brimstone-38mt-cruise', import.meta.url));
+  : fileURLToPath(new URL('../../out/versions/1.0.4/brimstone-38mt-cruise', import.meta.url));
 writeMod(destination, buildProjectile(readFileSync(join(base, PROJECTILE))));
 console.log(destination);
