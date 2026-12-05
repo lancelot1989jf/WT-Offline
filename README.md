@@ -8,6 +8,8 @@
 
 WTOffline 是《战争雷霆》（War Thunder）Windows 客户端的单机离线项目。本地服务器模拟 Gaijin 的线上服务，客户端的所有请求都发到本机。客户端照常登录、读取档案、进入机库、提交玩家操作，游戏规则、存档和对局结算都在本地服务器上完成，对手和队友全部是 AI。
 
+> **项目定位**：WTOffline 是为了方便玩家离线游玩的**单机**《战争雷霆》项目。为保持项目边界清晰、避免争议，项目组**不会主动制作包括局域网联机在内的任何形式联机功能**。
+
 仓库只包含源码和补丁定义，不包含任何游戏文件。构建时从玩家本机的原版安装读取文件，生成一份独立的游戏副本。
 
 ## 状态
@@ -41,7 +43,7 @@ WTOffline 是《战争雷霆》（War Thunder）Windows 客户端的单机离线
 | 战后 | 结算页、战斗历史、个人统计、战斗奖章、加成道具与合同结算、修理费与自动修理 |
 | 回放 | 录制与回放，回放中切换到 AI 视角 |
 
-尚未实现：全真模式、自定义战斗、单人任务与动态战役、世界大战、战令、成就进度和称号获取、排行榜。好友、组队等多人社交功能不适用，只保证界面不报错。
+尚未实现：全真模式、自定义战斗、单人任务与动态战役、世界大战、战令、成就进度和称号获取、排行榜。本项目仅面向单人离线游玩，不制作包括局域网联机在内的任何联机功能；好友、组队等多人社交功能不适用，只保证界面不报错。
 
 AI 的驾驶、寻路和战术使用游戏自带的 AI，目前仍有明显不足。
 
@@ -261,7 +263,7 @@ tools/               wtotools，补丁检查工具（Python）
 
 ## 声明
 
-本项目是同人爱好项目，与 Gaijin Entertainment 没有任何关联，也未获其认可。War Thunder 及相关名称和素材归其各自所有者所有。仓库不分发任何游戏文件，使用者需要自行拥有合法的游戏客户端。
+本项目是面向单人离线游玩的非商业同人爱好项目，项目组不会主动制作包括局域网联机在内的任何联机功能。本项目与 Gaijin Entertainment 没有任何关联，也未获其认可。War Thunder 及相关名称和素材归其各自所有者所有。仓库不分发任何游戏文件，使用者需要自行拥有合法的游戏客户端。
 
 ---
 
@@ -272,6 +274,8 @@ tools/               wtotools，补丁检查工具（Python）
 [简体中文](#zh-cn) · English · [Discord](https://discord.gg/P566xWNpEs)
 
 WTOffline is a single-player offline project for the Windows client of War Thunder. A local server emulates Gaijin's online services, and the client sends all of its requests to the local machine. The client logs in, loads its profile, enters the hangar, and submits player actions as usual. Game rules, saves, and battle settlement run on the local server, and all allies and opponents are AI.
+
+> **Project scope**: WTOffline is a **single-player offline** War Thunder project built to make offline play convenient for players. The project team **will not actively develop any multiplayer or networking features, including LAN multiplayer**.
 
 The repository contains source code and patch definitions only. It does not contain any game files. The build reads files from the player's own installation and produces a separate game copy. 
 
@@ -306,7 +310,7 @@ Join the [WTOffline Discord server](https://discord.gg/P566xWNpEs) for general d
 | After battle | Debriefing, battle history, personal statistics, battle awards, booster and contract settlement, repair costs and auto-repair |
 | Replays | Recording and playback, switching to AI vehicles during playback |
 
-Not yet implemented: Simulator modes, custom battles, single missions and dynamic campaigns, World War, the battle pass, achievement progress and title unlocks, leaderboards. Social multiplayer features such as friends and squads do not apply; the interface is only kept from breaking.
+Not yet implemented: Simulator modes, custom battles, single missions and dynamic campaigns, World War, the battle pass, achievement progress and title unlocks, leaderboards. This project is strictly for single-player offline play and will not develop any multiplayer features (including LAN multiplayer); social multiplayer features such as friends and squads do not apply and are only kept from breaking the interface.
 
 AI driving, pathfinding, and tactics come from the game's built-in AI and still have clear shortcomings.
 
@@ -526,4 +530,4 @@ This project is released under the [GNU Affero General Public License v3.0](LICE
 
 ## Disclaimer
 
-This is a non-commercial fan project. It is not affiliated with or endorsed by Gaijin Entertainment. War Thunder and related names and assets belong to their respective owners. The repository does not distribute any game files; you need your own legitimate copy of the game client.
+This is a non-commercial fan project built strictly for single-player offline play; the project team will not actively develop any multiplayer features, including LAN multiplayer. It is not affiliated with or endorsed by Gaijin Entertainment. War Thunder and related names and assets belong to their respective owners. The repository does not distribute any game files; you need your own legitimate copy of the game client.
