@@ -58,7 +58,13 @@ const char *local_mp_unit_exp_class(const uint8_t *unit)
     return (exp_class != NULL && exp_class[0] != '\0') ? exp_class : NULL;
 }
 
-void local_mp_report_award_event(const LocalMpAwardEvent *ev)
+static const char *bare_unit_name(const char *unit_name)
+{
+    const char *slash = strrchr(unit_name, '/');
+    return (slash != NULL && slash[1] != '\0') ? slash + 1 : unit_name;
+}
+
+static void report_award_event(const LocalMpAwardEvent *ev, const char *source_unit)
 {
     __declspec(align(16)) uint8_t blk[LMP_BLK_SIZE];
     uint8_t *gsd = g_game_save_data ? *g_game_save_data : NULL;
@@ -72,12 +78,25 @@ void local_mp_report_award_event(const LocalMpAwardEvent *ev)
     fn_blk_set_str(blk, "expClass", victim_class ? victim_class : "");
     fn_blk_set_str(blk, "victim", victim_name ? victim_name : "");
     fn_blk_set_str(blk, "messageModifier", ev->modifier ? ev->modifier : "");
+    if (source_unit != NULL)
+        fn_blk_set_str(blk, "unit", bare_unit_name(source_unit));
     blk_set_int(blk, "messageCode", (int32_t)ev->exp_event);
     blk_set_int(blk, "victimIsPlayer", ev->victim_is_player ? 1 : 0);
     blk_set_int(blk, "friendly", ev->friendly ? 1 : 0);
     blk_set_int(blk, "damage", ev->damage);
     fn_hud_notify_script(gsd + LMP_GSD_OFF_HUD_QUEUE, LMP_AWARD_EVENT_NAME, blk);
     fn_blk_dtor(blk);
+}
+
+void local_mp_report_award_event(const LocalMpAwardEvent *ev)
+{
+    report_award_event(ev, NULL);
+}
+
+void local_mp_report_capture(const char *unit_name)
+{
+    const LocalMpAwardEvent award = { LMP_EXP_EVENT_CAPTURE_ZONE, NULL, 0, 0, NULL, 0 };
+    report_award_event(&award, unit_name);
 }
 
 /* The fact behind the award killStreak_bomber_nuclear_success, which online the battle server
@@ -114,16 +133,11 @@ void local_mp_report_backup_spawn(const char *unit_name, int32_t slot_id, const 
 {
     __declspec(align(16)) uint8_t blk[LMP_BLK_SIZE];
     uint8_t *gsd = g_game_save_data ? *g_game_save_data : NULL;
-    const char *slash;
-
     if (gsd == NULL || fn_hud_notify_script == NULL || unit_name == NULL)
         return;
-    slash = strrchr(unit_name, '/');
-    if (slash != NULL && slash[1] != '\0')
-        unit_name = slash + 1;
     memset(blk, 0, sizeof(blk));
     fn_blk_ctor(blk);
-    fn_blk_set_str(blk, "unit", unit_name);
+    fn_blk_set_str(blk, "unit", bare_unit_name(unit_name));
     fn_blk_set_str(blk, "backup", backup);
     blk_set_int(blk, "slot", slot_id);
     fn_hud_notify_script(gsd + LMP_GSD_OFF_HUD_QUEUE, "wtoLocalMpBackupSpawn", blk);

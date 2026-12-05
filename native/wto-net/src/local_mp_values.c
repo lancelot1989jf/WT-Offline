@@ -37,10 +37,12 @@ typedef struct LmpValueSpec {
 #define SCORES "local_mp_scores"
 #define KILLS "local_mp_kills"
 #define EVENTS "local_mp_events"
+#define CAPTURES "local_mp_captures"
 #define ZONES "local_mp_zones"
 #define NUKE "local_mp_nuke"
 #define SUPPORT "local_mp_support"
 #define DAMAGE_NOTICES "local_mp_damage_notifications"
+#define HIT_FEEDBACK "local_mp_hit_feedback"
 #define AIR_EVENTS "local_mp_air_events"
 #define GROUND_AI "local_mp_ground_ai"
 #define AIR_AI_SYNC "local_mp_air_ai_sync"
@@ -138,9 +140,15 @@ static const LmpValueSpec SPECS[] = {
     O(KILLS, "stat_award_damage.field", mp_award_damage), O(KILLS, "stat_air_severe.field", mp_air_severe_dmg),
     O(KILLS, "stat_ship_severe.field", mp_ship_severe_dmg),
 
-    A(EVENTS, "dispatch_assist", dispatch_assist), A(EVENTS, "caller_capture_zone.call", dispatch_capture_zone),
+    A(EVENTS, "dispatch_assist", dispatch_assist),
     A(EVENTS, "caller_hit_crit.call", dispatch_hit), A(EVENTS, "caller_severe_damage.call", dispatch_severe_damage),
     A(EVENTS, "caller_naval_damage.call", dispatch_naval_damage), O(EVENTS, "offender_assist.assist_sent", offender_assist_sent),
+
+    A(CAPTURES, "capture_cta_logic", capture_cta_logic),
+    A(CAPTURES, "capture_set_owner", capture_set_owner), O(CAPTURES, "capture_set_owner.owner", capture_owner),
+    A(CAPTURES, "capture_complete_call", capture_complete_call),
+    A(CAPTURES, "capture_complete_call.set_owner", capture_complete_set_owner),
+    A(CAPTURES, "capture_team_power", capture_team_power), A(CAPTURES, "capture_unit_power_call.function", capture_unit_power),
 
     A(NUKE, "shell_launch", shell_launch), A(NUKE, "shell_explode", shell_explode), A(NUKE, "cta_logic_action", cta_logic_action),
     O(NUKE, "shell_instant_win.record", shell_launch_record), O(NUKE, "shell_instant_win.instant_win", shell_rec_instant_win),
@@ -171,6 +179,10 @@ static const LmpValueSpec SPECS[] = {
     O(DAMAGE_NOTICES, "mpi_msg_id.id_offset", mpi_msg_id_off),
     O(DAMAGE_NOTICES, "enemy_part_damage_mpi.msg_id", enemy_part_dmg_mpi_id),
     O(DAMAGE_NOTICES, "enemy_part_hit_mpi.msg_id", enemy_part_hit_mpi_id),
+
+    A(HIT_FEEDBACK, "hit_mark_send.send", hit_mark_send),
+    A(HIT_FEEDBACK, "hit_shell_hint_call", hit_shell_hint_call),
+    A(HIT_FEEDBACK, "hit_shell_hint_call.notify", hit_shell_hint_notify),
 
     O(AIR_EVENTS, "mission_mode_name.mode_name", mis_mode_name),
     A(AIR_EVENTS, "prepare_local_mission", prepare_local_mission),

@@ -56,6 +56,7 @@ static int suppressed_avionics_logged;
 static int suppressed_optic_logged;
 static int suppressed_parts_logged;
 static int suppressed_enemy_mpi_logged;
+static int damage_hooks_queued;
 
 static const uint8_t *local_mplayer(void)
 {
@@ -99,15 +100,27 @@ static const uint8_t *watched_unit(const uint8_t *mplayer)
 }
 
 /* The owner check also covers projectiles fired before switching to a support vehicle. */
-static int is_local_enemy_hit(const uint8_t *attacker, const uint8_t *victim)
+int local_mp_is_view_hit(const uint8_t *attacker, const uint8_t *victim)
 {
     const uint8_t *mplayer = local_mplayer();
     if (attacker == NULL || attacker == victim || mplayer == NULL)
         return 0;
-    if (victim[LMP_UNIT_OFF_ARMY] != 0 && victim[LMP_UNIT_OFF_ARMY] == attacker[LMP_UNIT_OFF_ARMY])
+
+    const uint8_t *owner = owning_mplayer(attacker);
+    if (owner != NULL && owner == owning_mplayer(victim))
         return 0;
-    return owning_mplayer(attacker) == mplayer || attacker == controlled_unit(mplayer)
+    return owner == mplayer || attacker == controlled_unit(mplayer)
         || attacker == watched_unit(mplayer);
+}
+
+int local_mp_has_enemy_hit_feedback(void)
+{
+    return active_hit_victim != NULL;
+}
+
+int local_mp_damage_notifications_ready(void)
+{
+    return damage_hooks_queued;
 }
 
 static uint8_t __fastcall hook_barrel_damage(void *damage, const uint8_t *impact)
@@ -202,7 +215,9 @@ static uint64_t __fastcall hook_unit_on_event(void *unit, const uint8_t *event, 
     if (unit != NULL && event != NULL && local_mp_is_host()
         && *(const uint16_t *)(event + g_lmp.mpi_msg_id_off) == LMP_MPI_MSG_HIT_FEEDBACK) {
         const uint8_t *attacker = *(const uint8_t *const *)(event + g_lmp.hit_event_offender);
-        if (is_local_enemy_hit(attacker, unit))
+        const uint8_t *victim = unit;
+        if (local_mp_is_view_hit(attacker, victim) &&
+            (victim[LMP_UNIT_OFF_ARMY] == 0 || victim[LMP_UNIT_OFF_ARMY] != attacker[LMP_UNIT_OFF_ARMY]))
             active_hit_victim = unit;
     }
     result = original_unit_on_event(unit, event, arg3, arg4);
@@ -288,5 +303,6 @@ int install_local_mp_damage_notification_hooks(void)
         log_line("local_mp: local_mp_damage_notifications skipped: barrel and breech deliver addresses differ");
         return 0;
     }
-    return local_mp_queue_hooks("local_mp_damage_notifications", hooks, sizeof(hooks) / sizeof(hooks[0]));
+    damage_hooks_queued = local_mp_queue_hooks("local_mp_damage_notifications", hooks, sizeof(hooks) / sizeof(hooks[0]));
+    return damage_hooks_queued;
 }

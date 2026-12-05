@@ -15,6 +15,8 @@
 
 #include "local_mp_values.h"
 
+#define LMP_REL32_CALL_SIZE            (1 + sizeof(int32_t))  /* x64 E8 + signed displacement */
+
 #define LMP_GUI_STATE_PILOT_CONTROL     2
 #define LMP_GUI_STATE_CA_SELECT         6
 #define LMP_GUI_STATE_CA_READY          8

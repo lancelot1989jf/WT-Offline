@@ -62,6 +62,7 @@ void local_mp_players_queue_spawn(int32_t slot_id, int32_t spare_type, int32_t b
 
 /* Local player events sent to the GUI scripts (local_mp_awards.c). */
 void local_mp_report_award_event(const LocalMpAwardEvent *ev);
+void local_mp_report_capture(const char *unit_name);
 void local_mp_report_nuclear_strike(void);
 void local_mp_report_airfield_spawn(const char *unit_name, int32_t base_id);
 void local_mp_report_backup_spawn(const char *unit_name, int32_t slot_id, const char *backup);
@@ -103,10 +104,15 @@ int install_local_mp_action_hooks(void);
 int install_local_mp_award_hooks(void);
 int install_local_mp_kill_hooks(void);
 int install_local_mp_event_hooks(void);
+int install_local_mp_capture_hooks(void);
 int install_local_mp_score_reader(void);
 int install_local_mp_nuke_hooks(void);
 int install_local_mp_support_hooks(void);
 int install_local_mp_damage_notification_hooks(void);
+int install_local_mp_hit_feedback_hooks(void);
+int local_mp_damage_notifications_ready(void);
+int local_mp_is_view_hit(const uint8_t *attacker, const uint8_t *victim);
+int local_mp_has_enemy_hit_feedback(void);
 int install_local_mp_zone_hooks(void);
 void local_mp_zones_reset(void);
 int install_local_mp_air_event_hooks(void);

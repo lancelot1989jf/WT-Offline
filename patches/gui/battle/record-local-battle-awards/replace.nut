@@ -82,7 +82,9 @@ function wtoOnLocalMpExpEvent(ev) {
   if (battle == null)
     return
   let wtoMission = require("mission")
-  let unit = ndbTryRead(["wto", "battleLog", "openLife"])?.unit ?? require("unit").get_player_unit_name()
+  let sourceUnit = ev?.unit ?? ""
+  let unit = battle?.awards?.vehicles?[sourceUnit] != null ? sourceUnit
+    : ndbTryRead(["wto", "battleLog", "openLife"])?.unit ?? require("unit").get_player_unit_name()
   let entry = {
     time = wtoMission.get_mission_time()
     unit

@@ -61,8 +61,13 @@ typedef struct LmpValues {
     size_t mp_award_damage, mp_air_severe_dmg, mp_ship_severe_dmg;
 
     /* local_mp_events */
-    uint8_t *dispatch_assist, *dispatch_capture_zone, *dispatch_hit, *dispatch_severe_damage, *dispatch_naval_damage;
+    uint8_t *dispatch_assist, *dispatch_hit, *dispatch_severe_damage, *dispatch_naval_damage;
     size_t offender_assist_sent;
+
+    /* local_mp_captures */
+    uint8_t *capture_cta_logic, *capture_set_owner, *capture_complete_call, *capture_complete_set_owner;
+    uint8_t *capture_team_power, *capture_unit_power;
+    size_t capture_owner;
 
     /* local_mp_nuke */
     uint8_t *shell_launch, *shell_explode, *cta_logic_action;
@@ -81,6 +86,9 @@ typedef struct LmpValues {
     uint8_t *enqueue_enemy_parts, *hit_cam_important, *naval_hit_state, *local_mpi_dispatch;
     size_t barrel_unit_ref, breech_unit, barrel_notice_id, breech_notice_id, avionics_unit, hit_event_offender;
     size_t mpi_msg_id_off, enemy_part_dmg_mpi_id, enemy_part_hit_mpi_id;
+
+    /* local_mp_hit_feedback */
+    uint8_t *hit_mark_send, *hit_shell_hint_call, *hit_shell_hint_notify;
 
     /* local_mp_zones */
     uint8_t *apply_zone_damage;

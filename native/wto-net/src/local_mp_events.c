@@ -1,6 +1,6 @@
 /*
  * LocalMP non-fatal combat event dispatchers: deduplicated assists across air/ground/naval,
- * zone captures, hit results, severe damage, and naval damage awards.
+ * hit results, severe damage, and naval damage awards.
  *
  * `IGroundModel::onBecameDead` calls both `IGroundModel::awardAssists` (`0x465540`) and
  * `Unit::awardAssists` (`0xe5b200` -> `dispatchAssist` `0x35beb0`); deduplicating `(victim, mp)`
@@ -27,7 +27,6 @@ typedef struct AssistDedupRecord {
 
 typedef void (__fastcall *IGroundAwardAssistsFn)(uint8_t *victim);
 typedef void (__fastcall *DispatchAssistFn)(int64_t uid, uint8_t *victim, uint8_t *offender, float share, int32_t extra);
-typedef void (__fastcall *DispatchCaptureZoneFn)(int64_t uid, uint8_t *capturer_unit);
 typedef void (__fastcall *DispatchHitFn)(
     int64_t uid, uint8_t *victim, uint8_t *offender, float dmg, uint8_t repeat_flush, uint8_t effective_hit, uint8_t extra);
 typedef void (__fastcall *DispatchSevereDamageFn)(int64_t uid, uint8_t *victim, uint8_t *offender);
@@ -35,7 +34,6 @@ typedef void (__fastcall *DispatchNavalDamageFn)(int64_t uid, uint8_t *victim, u
 
 static IGroundAwardAssistsFn orig_iground_award_assists;
 static DispatchAssistFn orig_dispatch_assist;
-static DispatchCaptureZoneFn orig_dispatch_capture_zone;
 static DispatchHitFn orig_dispatch_hit;
 static DispatchSevereDamageFn orig_dispatch_severe_damage;
 static DispatchNavalDamageFn orig_dispatch_naval_damage;
@@ -135,27 +133,6 @@ static void __fastcall hook_dispatch_assist(int64_t uid, uint8_t *victim, uint8_
     orig_dispatch_assist(uid, victim, offender, share, extra);
 }
 
-static void __fastcall hook_dispatch_capture_zone(int64_t uid, uint8_t *capturer_unit)
-{
-    if (local_mp_is_host()) {
-        uint8_t *mp = local_mp_find_mplayer(uid, 0xffu);
-        if (mp == NULL && capturer_unit != NULL)
-            mp = *(uint8_t **)(capturer_unit + LMP_UNIT_OFF_MPLAYER);
-        if (mp != NULL) {
-            const uint8_t *own_unit = capturer_unit != NULL ? capturer_unit
-                : (g_lmp_get_unit_by_eid ? (const uint8_t *)g_lmp_get_unit_by_eid(*(uint32_t *)(mp + LMP_MP_OFF_UNIT_EID)) : NULL);
-            local_mp_inc_mplayer_stat(mp, LMP_MP_OFF_CAPTURE_ZONE);
-            local_mp_add_mplayer_score(mp, local_mp_event_score("capture", own_unit, 1), LMP_EXP_EVENT_CAPTURE_ZONE);
-            local_mp_mark_mplayer_dirty(mp);
-            if (local_mp_is_local_mplayer(mp)) {
-                LocalMpAwardEvent award = { LMP_EXP_EVENT_CAPTURE_ZONE, NULL, 0, 0, NULL, 0 };
-                local_mp_report_award_event(&award);
-            }
-        }
-    }
-    orig_dispatch_capture_zone(uid, capturer_unit);
-}
-
 /*
  * Unit::flushOffenderHitAward passes a repeat marker and an effective-hit flag. Its stock
  * single-player path (.58 0xffd369) selects HIT / INEFFECTIVE_HIT from that same flag. The
@@ -240,7 +217,6 @@ int install_local_mp_event_hooks(void)
     const LocalMpHookSpec hooks[] = {
         { "iground_award_assists", g_lmp.iground_award_assists, (void *)&hook_iground_award_assists, (void **)&orig_iground_award_assists },
         { "dispatch_assist", g_lmp.dispatch_assist, (void *)&hook_dispatch_assist, (void **)&orig_dispatch_assist },
-        { "dispatch_capture_zone", g_lmp.dispatch_capture_zone, (void *)&hook_dispatch_capture_zone, (void **)&orig_dispatch_capture_zone },
         { "dispatch_hit", g_lmp.dispatch_hit, (void *)&hook_dispatch_hit, (void **)&orig_dispatch_hit },
         { "dispatch_severe_damage", g_lmp.dispatch_severe_damage, (void *)&hook_dispatch_severe_damage, (void **)&orig_dispatch_severe_damage },
         { "dispatch_naval_damage", g_lmp.dispatch_naval_damage, (void *)&hook_dispatch_naval_damage, (void **)&orig_dispatch_naval_damage },
