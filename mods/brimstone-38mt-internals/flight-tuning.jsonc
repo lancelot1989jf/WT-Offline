@@ -1,0 +1,10 @@
+{
+  "boostSeconds": 4,
+  "boostForce": 3300,
+  "sustainForce": 700,
+  "boostMassLossShare": 0.8,
+  // Speed reference for the game's low-altitude cruise controller.
+  "cruiseVelocity": 340,
+  "cruiseMach": 1,
+  "handlingMultiplier": 2
+}
