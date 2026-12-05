@@ -1,11 +1,13 @@
 import type { TFunction } from 'i18next';
 import type { InstallRecord } from '@shared/schemas/install.ts';
+import { INFANTRY_PLAYTEST_GAME_VERSION } from '@shared/infantry-playtest.ts';
 import { formatExitCode, type LaunchState } from '@shared/schemas/launch.ts';
 import type { BarModel } from '../../shell/bar-model.ts';
 import { missingFeatures } from '../copies/missing-features.ts';
 
 interface LaunchActions {
   readonly start: () => void;
+  readonly startInfantry: () => void;
   readonly stop: () => void;
   readonly checkVersion: () => void;
   readonly relocate: () => void;
@@ -20,7 +22,10 @@ export function homeBar(
   actions: LaunchActions,
 ): BarModel {
   const launch = { label: t('bar.launch'), onClick: actions.start };
-  const retry = { label: t('launch.retry'), onClick: actions.start };
+  const infantryLaunch = record?.gameVersion === INFANTRY_PLAYTEST_GAME_VERSION && !record.folderMissing
+    ? { secondary: { label: t('bar.launchInfantry'), onClick: actions.startInfantry } }
+    : {};
+  const retry = { label: t('launch.retry'), onClick: state.infantry ? actions.startInfantry : actions.start };
   const starting = { label: t('launch.starting'), disabled: true };
   const progress = { value: state.filesWritten ?? 0, max: state.filesTotal || null };
   const { gameExit } = state;
@@ -55,7 +60,7 @@ export function homeBar(
       return {
         tone: 'ok',
         title: t('launch.running'),
-        detail: t('launch.runningDetail', { port: state.port }),
+        detail: state.infantry ? t('launch.infantryRunningDetail') : t('launch.runningDetail', { port: state.port }),
         primary: { label: t('launch.running'), disabled: true },
         secondary: { label: t('launch.stop'), onClick: actions.stop },
       };
@@ -68,7 +73,10 @@ export function homeBar(
         secondary: { label: t('launch.stopServer'), onClick: actions.stop },
       };
     case 'game-exited':
-      return { tone: exitDetail ? 'warn' : 'ok', title: t('launch.game-exited'), detail: exitDetail, primary: launch };
+      return {
+        tone: exitDetail ? 'warn' : 'ok', title: t('launch.game-exited'), detail: exitDetail,
+        primary: launch, ...infantryLaunch,
+      };
     case 'port-busy':
       return { tone: 'bad', title: t('launch.port-busy', { port: state.port }), primary: retry };
     case 'server-exited':
@@ -82,7 +90,10 @@ export function homeBar(
       };
     case 'failed': {
       const key = `errors.${state.error ?? 'launch_failed'}` as const;
-      return { tone: 'bad', title: state.errorParams ? t(key, state.errorParams) : t(key), primary: retry };
+      return {
+        tone: 'bad', title: state.errorParams ? t(key, state.errorParams) : t(key),
+        primary: retry, ...(state.infantry ? { secondary: launch } : {}),
+      };
     }
     case 'ready':
       break;
@@ -110,5 +121,6 @@ export function homeBar(
     title: missing ? t('bar.readyMissing', { count: missing }) : t('bar.ready'),
     detail: t('bar.readyDetail', { version: record.gameVersion ?? t('source.versionUnknown') }),
     primary: launch,
+    ...infantryLaunch,
   };
 }

@@ -39,12 +39,14 @@ export interface StartLocalServerOptions extends Omit<ServerOptions, 'report' | 
 }
 
 export async function startLocalServer(
-  { gameFolder, dataFolder, port, loggingEnabled = true, modsDir, enabledModIds }: StartLocalServerOptions, signal: AbortSignal,
+  { gameFolder, dataFolder, port, loggingEnabled = true, modsDir, enabledModIds, kivuPlaytestUserId }: StartLocalServerOptions,
+  signal: AbortSignal,
 ): Promise<LocalServer> {
   signal.throwIfAborted();
   const workerArgs = [gameFolder, dataFolder, String(port), loggingEnabled ? '1' : '0'];
   if (modsDir && enabledModIds && enabledModIds.length > 0) {
     workerArgs.push(modsDir, JSON.stringify(enabledModIds));
+    if (kivuPlaytestUserId !== undefined) workerArgs.push(kivuPlaytestUserId);
   }
   const worker = utilityProcess.fork(
     join(import.meta.dirname, 'server-worker.js'),

@@ -21,6 +21,7 @@ import {
 import {
   FeedUnreachableError, readReleaseAsset, releaseAssetChunks, RELEASE_MANIFEST_MAX_BYTES, RELEASE_SIGNATURE_MAX_BYTES, requestReleaseAsset,
 } from '../patch-pack/release-assets.ts';
+import { isInfantryPlaytestLauncher } from '../resources/resource-paths.ts';
 import { installerDigest, launcherSignaturePayload, portableSignaturePayload } from './installer-integrity.ts';
 import {
   cleanupPreparedPortableInstall, isPortableLauncher, launchPortableUpdater, preparePortableInstall,
@@ -39,7 +40,7 @@ let offered: OfferedUpdate | null = null;
 let updating = false;
 
 export function appUpdatesSupported(): boolean {
-  return app.isPackaged && process.platform === 'win32' && process.arch === 'x64';
+  return app.isPackaged && process.platform === 'win32' && process.arch === 'x64' && !isInfantryPlaytestLauncher();
 }
 
 async function exclusively<T>(action: () => Promise<T>): Promise<T> {

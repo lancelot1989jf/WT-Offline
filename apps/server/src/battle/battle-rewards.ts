@@ -92,6 +92,8 @@ export interface RewardContext {
   readonly hasTalisman: (vehicle: string) => boolean;
   /** The player's active boosters in this battle. */
   readonly boosters: BoosterRates;
+  /** Supplied practice units keep debriefing counts with zero economic rewards. */
+  readonly practice?: boolean;
 }
 
 export function computeBattleRewards(report: BattleReport, economy: BattleEconomy, ctx: RewardContext): BattleRewards {
@@ -134,12 +136,14 @@ export function computeBattleRewards(report: BattleReport, economy: BattleEconom
 
   const events: SettledEvent[] = [];
   for (const event of report.events) {
-    const priced = economy.price(event.unit, ctx.difficulty, ctx.modeName, event);
-    if (!priced) continue;
+    const award = economy.price(event.unit, ctx.difficulty, ctx.modeName, event);
+    if (!award) continue;
+    const priced = ctx.practice ? { ...award, wp: 0, exp: 0 } : award;
     events.push({ event, priced, bonuses: add(event.unit, priced.row, priced.count, priced.wp, priced.exp, ctx.boosters.forEvent(event)) });
   }
 
   for (const [vehicle, seconds] of timeByVehicle) {
+    if (ctx.practice) continue;
     const veh = economy.vehicle(vehicle)!;
     const minutes = seconds / 60;
     const booster = ctx.boosters.overSpans(report.lives.filter((life) => life.unit === vehicle));
@@ -158,7 +162,8 @@ export function computeBattleRewards(report: BattleReport, economy: BattleEconom
     if (missionWp > 0) add(vehicle, 'Mission', 1, missionWp, 0, missionBooster);
   }
 
-  const { level: skillBonusLevel, percent: skillBonusPercent } = skillBonus(report.events, economy, ctx.economicName);
+  const { level: skillBonusLevel, percent: skillBonusPercent } = ctx.practice ? { level: 0, percent: 0 }
+    : skillBonus(report.events, economy, ctx.economicName);
   const vehicles: VehicleRewards[] = [];
   for (const [vehicle, rows] of rowsByVehicle) {
     let wpTotal = 0;

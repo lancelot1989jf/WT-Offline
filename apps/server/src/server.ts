@@ -32,6 +32,7 @@ import { DatasetCache } from './game-data/datasets/dataset-cache.ts';
 import { decorCatalogue } from './game-data/datasets/decor-catalogue.ts';
 import { externalItemSources } from './game-data/datasets/external-item-sources.ts';
 import { flightModelPresets } from './game-data/datasets/flight-model-presets.ts';
+import { infantryAccessEntitlements } from './game-data/datasets/infantry-access.ts';
 import { tankBotAmmo } from './game-data/datasets/tank-bot-ammo.ts';
 import { itemCatalogue } from './game-data/datasets/item-catalogue.ts';
 import { multiplayerMissions, type MultiplayerMissions } from './game-data/datasets/multiplayer-missions.ts';
@@ -45,6 +46,7 @@ import { vehicleCatalogue, type CatalogueVehicle } from './game-data/datasets/ve
 import { webIcons } from './game-data/datasets/web-icons.ts';
 import { GameFiles } from './game-data/game-files.ts';
 import { GameModes } from './game-modes/game-modes.ts';
+import { catalogueWithInfantryEvents } from './game-modes/infantry-events.ts';
 import { InventoryService } from './inventory/inventory-service.ts';
 import { InventoryCatalogue } from './inventory/itemdef-catalogue.ts';
 import { MarketplaceService } from './inventory/marketplace-service.ts';
@@ -54,6 +56,7 @@ import { LoginService } from './login/login-service.ts';
 import { matchingRequests } from './matching/matching-requests.ts';
 import type { MatchingService } from './matching/matching-service.ts';
 import { ServerModRuntime } from './mods/server-mod-runtime.ts';
+import { infantryTestInventory } from './profile/infantry-test-inventory.ts';
 import { setUpProfiles } from './profiles-setup.ts';
 import { createPortListener } from './transport/port-listener.ts';
 import { Router } from './transport/router.ts';
@@ -80,6 +83,10 @@ export interface ServerOptions {
   readonly loggingEnabled?: boolean;
   /** Ordered list of enabled additive mods to load for this session. */
   readonly mods?: readonly DiscoveredMod[];
+  /** Prepares the test lineup and equipment on qualified profiles in the isolated QA store. */
+  readonly infantryTestInventory?: boolean;
+  /** Local account authorised to start one Kivu playtest in this server run. */
+  readonly kivuPlaytestUserId?: string;
 }
 
 export const LOOPBACK = '127.0.0.1';
@@ -144,10 +151,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const labels = (mutableDatasets.get('ui-labels') as UiLabels) ?? labelsObj;
   const localizedUnitNames = (mutableDatasets.get('unit-names') as UnitNamesMap) ?? localizedUnitNamesObj;
 
-  const gameModes = new GameModes(
-    missions, datasets.load(shopCountries), report, tuning.battle.fixedAirRealisticMaxMrank,
-  );
+  const countries = datasets.load(shopCountries);
+  const modeCatalogue = catalogueWithInfantryEvents(modRuntime.infantryEvents, missions, vehicles, countries,
+    (path) => gameFiles.hasNonEmptyFile(path), report);
+  const gameModes = new GameModes(missions, countries, report, tuning.battle.fixedAirRealisticMaxMrank, modeCatalogue);
+  const infantryEntitlements = modeCatalogue.some((mode) => mode.providedInfantry)
+    ? datasets.load(infantryAccessEntitlements) : [];
   const accounts = new AccountStore(options.dataFolder);
+  const { kivuPlaytestUserId } = options;
+  if (kivuPlaytestUserId && (!accounts.byUserId(kivuPlaytestUserId) ||
+      !gameModes.byName('wto_offline_infantry_kivu_combined')?.declaration.providedInfantry?.fillMissionSlots)) {
+    throw new Error('The local Kivu playtest requires both the selected account and the bundled combined-arms mission.');
+  }
   const clans = new ClanStore(options.dataFolder, tuning.clans);
   const cloudSettings = new CloudSettingsStore(options.dataFolder);
   const efficiencyData = datasets.load(researchEfficiency);
@@ -160,6 +175,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     { accounts, clans },
     vehicles,
     (profile, userId) => modRuntime.runProfileRefresh(profile, userId),
+    options.infantryTestInventory || kivuPlaytestUserId
+      ? infantryTestInventory(modeCatalogue, infantryEntitlements, kivuPlaytestUserId) : undefined,
   );
   const { clanEconomy: squadronEconomy, ...catalogues } = loadDomainCatalogues(
     datasets,
@@ -264,12 +281,15 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const matchingTable = modRuntime.applyMatchingRoutes(matchingRequests({
     gameModes,
     accounts,
+    requireLocalLogin: kivuPlaytestUserId !== undefined,
     battle: {
       gameModes,
       profiles,
       matchmaker: battleMatchmaker,
       sessions: battleSessions,
       economy,
+      infantryEntitlements,
+      ...(kivuPlaytestUserId ? { kivuPlaytestUserId } : {}),
       notifyLaunch: (userId, payload) => matching?.notifyUser(userId, 'mrpc.generic_notify', payload),
       onBeforeMatchmake: (ctx) => modRuntime.runBattleBeforeMatchmake(ctx),
     },

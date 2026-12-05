@@ -1,0 +1,38 @@
+{
+  "clientVersion": "2.61.0.58",
+  "launcherVersion": "0.1.5",
+  "infantryModVersion": "0.2.0",
+  "launcherElectron": "43.8.13",
+  "windowsEmbeddedNode": "24.22.3",
+  "launcherMainSha256": "ccbf698daeae4835fd64c16fb2b04264623e1e5b1e5349f92d6d8837a5c339ae",
+  "windowsGameMapSha256": "381181083abfb3f113f1086b1574f9a60f17a49758c3812ab79ec18f6049c89a",
+  "typescript": { "workspace": "passed", "launcher": "passed" },
+  "launcherBuild": "passed",
+  "guiSyntaxChecks": 4,
+  "isolatedBuild": { "exePatches": 14, "guiPatches": 50, "nativeModules": 17, "unavailable": 0 },
+  "modeCounts": { "only": 21, "combo": 21, "off": 19, "missingMap": 19, "missingContent": 19 },
+  "enabledThenDisabledRestoredStockMissionAndLanguagePacks": true,
+  "combined": {
+    "mission": "wto_kivu_combined_infdom",
+    "teamCapacity": [64, 64],
+    "request": { "maxPlayers": 128, "maxBots": 127 },
+    "playerSpawnCategories": ["human", "tank", "helicopter", "aircraft", "ship"],
+    "defaultSlotsPerSide": 14,
+    "slotsWithOneSelectedExtraTestedPerSide": 15,
+    "humanBotCandidates": 6,
+    "rejectsMissingSpawnOnEitherSide": true,
+    "stockFootprint": { "coastalDepthM": [16.34, 15.65], "fleetDepthM": [23.99, 24.62] }
+  },
+  "syntheticProfileTest": { "inventoryUnits": 631, "repeatRefreshIdentical": true, "normalAccountDenied": true },
+  "windows": {
+    "launcherDashboardLoaded": true,
+    "infantryLaunchButtonEnabled": true,
+    "loopbackStatus": 200,
+    "modes": 21,
+    "existingSavesChecked": 1,
+    "eligibleSaves": 0,
+    "existingBackupsChecked": 10,
+    "eligibleBackups": 0
+  },
+  "gameplay": "awaiting qualified Windows profile and manual acceptance"
+}

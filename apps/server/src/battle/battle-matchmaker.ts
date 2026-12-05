@@ -9,16 +9,18 @@ import { randomInt } from 'node:crypto';
 import type { BattleSpawnRulesData } from '../game-data/datasets/battle-spawn-rules.ts';
 import type { MissionHeader } from '../game-data/datasets/multiplayer-missions.ts';
 import type { CatalogueVehicle } from '../game-data/datasets/vehicle-catalogue.ts';
+import type { UnitClass } from '../game-modes/catalogue/game-mode-declaration.ts';
 import type { GameModes, OfferedGameMode } from '../game-modes/game-modes.ts';
 import { MISSION_DIFFICULTY, SINGLE_SPAWN, UNLIMITED_RESPAWNS, modeMaxRespawns } from '../game-modes/mode-definition.ts';
 import { serverTimeNow, serverTimeToUnixSeconds } from '../profile/server-time.ts';
-import { selectBattleCoalitions, type CoalitionPairing } from './battle-coalitions.ts';
-import { selectExtraBattleSlots, type ExtraBattleSlot } from './battle-extra-slots.ts';
+import { infantryCoalitions, selectBattleCoalitions, type CoalitionPairing } from './battle-coalitions.ts';
+import { MAX_BATTLE_CREW_SLOTS, selectExtraBattleSlots, type ExtraBattleSlot } from './battle-extra-slots.ts';
 import {
   activeVehiclesForMode,
   isModeEligibleForLineup,
   lineupMrank,
   selectCustomBots,
+  unitClassOfExpClass,
   type TankLineupWeights,
   type CustomBotsPool,
 } from './battle-ranks.ts';
@@ -81,6 +83,7 @@ export interface BattleLaunchPlan {
   readonly useSpawnScore: boolean;
   readonly spawnScore?: BattleSpawnScore;
   readonly customBots: CustomBotsPool;
+  readonly providedUnit?: string;
   readonly selectedSlot?: BattleCrewSlot;
   readonly extraBattleSlots: readonly ExtraBattleSlot[];
 }
@@ -147,14 +150,20 @@ export class BattleMatchmaker {
     if (!chosenMode) return { ok: false, error: 'BAD_PARAMS' };
 
     const { declaration } = chosenMode;
-    const activeVehicles = activeVehiclesForMode(declaration, input.slotVehicles, input.selectedSlot?.unitName, this.#vehiclesByName);
+    const infantry = declaration.providedInfantry;
+    const providedUnit = infantry?.unitsByCountry.get(input.country);
+    const activeVehicles = providedUnit ? [providedUnit]
+      : activeVehiclesForMode(declaration, input.slotVehicles, input.selectedSlot?.unitName, this.#vehiclesByName);
+    const rankedVehicleDeltas = providedUnit ? new Map<string, number>() : input.mrankDeltas;
     const playerMrank = lineupMrank(
       activeVehicles, this.#vehiclesByName, declaration.difficulty, declaration.requiredClass, declaration.allowedClasses,
-      input.mrankDeltas,
+      rankedVehicleDeltas,
     );
-    const minMrank = Math.max(declaration.minQueueMrank ?? 0, playerMrank - this.#tuning.brSpreadMrank);
+    const minMrank = infantry?.minMrank
+      ?? Math.max(declaration.minQueueMrank ?? 0, playerMrank - this.#tuning.brSpreadMrank);
     const roomCeiling = chosenMode.missionRanks?.maxMrank ?? Infinity;
-    const maxMrank = Math.max(minMrank, playerMrank, Math.min(roomCeiling, playerMrank + this.#tuning.brSpreadMrank));
+    const maxMrank = infantry?.maxMrank
+      ?? Math.max(minMrank, playerMrank, Math.min(roomCeiling, playerMrank + this.#tuning.brSpreadMrank));
     const rawMissions = twoSidedMissionsOf(chosenMode, maxMrank);
     if (rawMissions.length === 0) return { ok: false, error: 'NO_MISSION_FOR_BR' };
     const filteredMissions = this.#filterMissions
@@ -170,7 +179,7 @@ export class BattleMatchmaker {
       : rawMissions;
     const missions = filteredMissions.length > 0 ? filteredMissions : rawMissions;
     const mission = pickMission(missions, input.bannedMissions, input.dislikedMissions);
-    const coalitions = selectBattleCoalitions({
+    const coalitions = infantry ? infantryCoalitions(infantry, input.country) : selectBattleCoalitions({
       vehicles: this.#vehicles,
       knownCountries,
       playerCountry: input.country,
@@ -184,7 +193,7 @@ export class BattleMatchmaker {
     const customBots = selectCustomBots(this.#vehicles, {
       difficulty: declaration.difficulty,
       requiredClass: declaration.requiredClass,
-      allowedClasses: declaration.allowedClasses,
+      allowedClasses: infantry ? ['human'] : declaration.allowedClasses,
       countries: [...coalitions.countriesAllies, ...coalitions.countriesAxis],
       centerMrank: playerMrank,
       minMrank,
@@ -198,9 +207,11 @@ export class BattleMatchmaker {
   }
 
   #pickQueuedMode(candidates: readonly OfferedGameMode[], input: EnqueueBattleInput): OfferedGameMode | undefined {
-    const pool = candidates.filter((mode) => isModeEligibleForLineup(
-      mode.declaration, input.slotVehicles, input.selectedSlot?.unitName, this.#vehiclesByName, input.mrankDeltas,
-    ));
+    const pool = candidates.filter(({ declaration }) => declaration.providedInfantry
+      ? declaration.providedInfantry.unitsByCountry.has(input.country)
+      : isModeEligibleForLineup(
+        declaration, input.slotVehicles, input.selectedSlot?.unitName, this.#vehiclesByName, input.mrankDeltas,
+      ));
     if (pool.length === 0) return undefined;
     const classics = pool.filter((mode) => !mode.declaration.tag);
     const subModes = pool.filter((mode) => Boolean(mode.declaration.tag));
@@ -223,12 +234,29 @@ export class BattleMatchmaker {
     customBots: CustomBotsPool,
   ): BattleLaunchPlan {
     const { declaration } = chosenMode;
+    const infantry = declaration.providedInfantry;
+    const providedUnit = infantry?.unitsByCountry.get(input.country);
+    const supportUnits = infantry?.supportUnitsByCountry.get(input.country);
     const desiredPlayers = declaration.isSmallTeams ? this.#tuning.smallTeamsMaxPlayers : this.#tuning.maxPlayers;
-    const maxPlayers = Math.min(desiredPlayers, maxSlotsForMission(mission, desiredPlayers));
-    const maxBots = Math.min(this.#tuning.maxBots, Math.max(1, maxPlayers - 1));
+    const maxPlayers = providedUnit
+      ? maxSlotsForMission(mission, 2 * (infantry?.fillMissionSlots ? (declaration.teamSizeOverride?.max ?? 1) : 1))
+      : maxSlotsForMission(mission, desiredPlayers);
+    const maxBots = providedUnit ? maxPlayers - 1 : Math.min(this.#tuning.maxBots, maxPlayers - 1);
     const maxRespawns = modeMaxRespawns(declaration);
     const missionLocName = resolveMissionLocName(mission);
     const environment = declaration.environmentOverride ?? mission.environment;
+    const allowedSet = new Set(declaration.allowedClasses);
+    const extraBattleSlots = providedUnit ? suppliedInfantrySlots(providedUnit, supportUnits, input, allowedSet, this.#vehiclesByName)
+      : selectExtraBattleSlots({
+          country: input.country,
+          slotVehicles: input.slotVehicles,
+          declaration,
+          playerMrank,
+          sessionMaxMrank: maxMrank,
+          vehiclesByName: this.#vehiclesByName,
+          rules: this.#spawnRules,
+          tuning: this.#tuning,
+        });
     const session = this.#sessions.create({
       userId: input.userId,
       modeId: declaration.gameModeId,
@@ -237,23 +265,13 @@ export class BattleMatchmaker {
       economicName: declaration.economicName,
       difficulty: declaration.difficulty,
       requiredClass: declaration.requiredClass,
+      ...(providedUnit ? { providedUnit, practiceUnits: new Set(extraBattleSlots.map(({ unitName }) => unitName)) } : {}),
       randomBattle: declaration.displayType === 'random_battle',
       missionName: mission.name,
       missionPath: mission.path,
       ...(missionLocName !== undefined ? { missionLocName } : {}),
       country: input.country,
       startedAtSec: serverTimeToUnixSeconds(serverTimeNow()),
-    });
-    const allowedSet = new Set(declaration.allowedClasses);
-    const extraBattleSlots = selectExtraBattleSlots({
-      country: input.country,
-      slotVehicles: input.slotVehicles,
-      declaration,
-      playerMrank,
-      sessionMaxMrank: maxMrank,
-      vehiclesByName: this.#vehiclesByName,
-      rules: this.#spawnRules,
-      tuning: this.#tuning,
     });
     const useSpawnScore = declaration.requiredClass === 'tank' && declaration.difficulty === 'realistic';
     return {
@@ -286,17 +304,36 @@ export class BattleMatchmaker {
       ...(maxRespawns === undefined ? {} : { maxRespawns }),
       tankBotRespawns: this.#tuning.tankBotRespawns,
       airBotRespawns: declaration.multiSlot === false ? SINGLE_SPAWN : this.#tuning.airBotRespawns,
-      useTankBots: allowedSet.has('tank'),
-      useShipBots: allowedSet.has('ship'),
+      // The test fills the infantry roster. Vehicles in the supplied lineup are for player spawns.
+      useTankBots: !providedUnit && allowedSet.has('tank'),
+      useShipBots: !providedUnit && allowedSet.has('ship'),
       useSpawnScore,
       ...(useSpawnScore ? {
         spawnScore: battleSpawnScore(input.slotVehicles, extraBattleSlots, maxMrank, this.#vehiclesByName, this.#spawnRules.spawnScore),
       } : {}),
       customBots,
+      ...(providedUnit ? { providedUnit } : {}),
       ...(declaration.multiSlot === false && input.selectedSlot ? { selectedSlot: input.selectedSlot } : {}),
       extraBattleSlots,
     };
   }
+}
+
+function suppliedInfantrySlots(
+  soldier: string,
+  supportUnits: readonly string[] | undefined,
+  { country, slotVehicles }: EnqueueBattleInput,
+  classes: ReadonlySet<UnitClass>,
+  vehicles: ReadonlyMap<string, CatalogueVehicle>,
+): readonly ExtraBattleSlot[] {
+  if (!supportUnits) return [{ unitName: soldier, allModifications: false, modifications: [] }];
+  const eligibleLineup = slotVehicles.filter((name) => {
+    const unit = vehicles.get(name);
+    const unitClass = unit && unitClassOfExpClass(unit.unitClass);
+    return unit?.country === country && unitClass !== undefined && classes.has(unitClass);
+  });
+  return [...new Set([soldier, ...supportUnits, ...eligibleLineup])].slice(0, MAX_BATTLE_CREW_SLOTS)
+    .map((unitName) => ({ unitName, allModifications: false, useProfileLoadout: true, modifications: [] }));
 }
 
 function twoSidedMissionsOf(mode: OfferedGameMode, roomMrank?: number): MissionHeader[] {

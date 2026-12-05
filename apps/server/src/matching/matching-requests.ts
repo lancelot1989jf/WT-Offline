@@ -5,18 +5,18 @@
  * 0x44e8160: auth_jwt_enc, login (sealed session key, session-crypto/session-key.ts),
  * user_id, name, protocol, caps, version, platform). Its result handler (0x44f1850) treats
  * error 0 as success, marks the client signed in and passes "data" to the online layer.
- * Nothing local checks the credentials (single-player machine); the session key is needed
- * because the client encrypts everything after this request.
+ * The session key is needed because the client encrypts everything after this request.
  */
 import type { AccountStore } from '../accounts/account-store.ts';
 import type { GameModes } from '../game-modes/game-modes.ts';
+import { verifiedUserIdFromJwt } from '../login/session-credentials.ts';
 import { battleLiveRequests, type BattleLiveDependencies } from './battle-live-requests.ts';
 import { battleQueueRequests, type BattleQueueDependencies } from './battle-queue-requests.ts';
 import { fetchClustersList } from './cluster-list.ts';
 import { gameModeRequests } from './game-modes-requests.ts';
 import { fetchGameSettings } from './game-settings.ts';
 import type { MatchingRequest } from './matching-message.ts';
-import { jwtDecryptsWith, unwrapSessionKey } from './session-crypto/session-key.ts';
+import { decryptMatchingJwt, unwrapSessionKey } from './session-crypto/session-key.ts';
 
 /** What a request handler may do to its connection besides answering. */
 export interface MatchingSessionControl {
@@ -37,13 +37,14 @@ export type MatchingRequestTable = ReadonlyMap<string, MatchingRequestHandler>;
 export interface MatchingRules {
   readonly gameModes: GameModes;
   readonly accounts?: AccountStore;
+  readonly requireLocalLogin?: boolean;
   readonly battle?: BattleQueueDependencies;
   readonly battleLive?: BattleLiveDependencies;
 }
 
-export function matchingRequests({ gameModes, accounts, battle, battleLive }: MatchingRules): MatchingRequestTable {
+export function matchingRequests({ gameModes, accounts, battle, battleLive, requireLocalLogin = false }: MatchingRules): MatchingRequestTable {
   return new Map<string, MatchingRequestHandler>([
-    ['mlogin.login', (request, session) => signIn(request, session, accounts)],
+    ['mlogin.login', (request, session) => signIn(request, session, accounts, requireLocalLogin)],
     ['wtmm_static.fetch_clusters_list', fetchClustersList],
     ['wtmm_static.fetch_game_settings', fetchGameSettings],
     ['mrooms.leave_room', () => ({})],
@@ -53,12 +54,14 @@ export function matchingRequests({ gameModes, accounts, battle, battleLive }: Ma
   ]);
 }
 
-function signIn(request: MatchingRequest, session: MatchingSessionControl, accounts?: AccountStore): Record<string, unknown> {
+function signIn(request: MatchingRequest, session: MatchingSessionControl, accounts: AccountStore | undefined,
+                requireLocalLogin: boolean): Record<string, unknown> {
   const { login, auth_jwt_enc: authJwtEnc, user_id: rawUserId } = request.params;
+  let jwt: string | undefined;
   if (typeof login === 'string') {
     const { sessionKey, fields } = unwrapSessionKey(login);
-    const verified = typeof authJwtEnc === 'string' && jwtDecryptsWith(sessionKey, authJwtEnc);
-    session.note(`session key unwrapped (sealed fields: ${fields.join(', ')}); auth_jwt_enc ${verified ? 'decrypts with it' : 'does NOT decrypt with it'}`);
+    jwt = typeof authJwtEnc === 'string' ? decryptMatchingJwt(sessionKey, authJwtEnc) : undefined;
+    session.note(`session key unwrapped (sealed fields: ${fields.join(', ')}); auth_jwt_enc ${jwt ? 'decrypts with it' : 'does NOT decrypt with it'}`);
     session.useSessionKey(sessionKey);
   } else {
     session.note('no sealed login field: the connection stays unencrypted');
@@ -68,6 +71,10 @@ function signIn(request: MatchingRequest, session: MatchingSessionControl, accou
     ? String(rawUserId)
     : typeof rawUserId === 'string' ? rawUserId.trim() : '';
   const account = userIdText && accounts ? accounts.byUserId(userIdText) : undefined;
+  if (requireLocalLogin && (!account || !jwt || verifiedUserIdFromJwt(jwt) !== account.userId)) {
+    session.note('local playtest login could not be verified');
+    return { error: 'AUTH_REQ_ERROR' };
+  }
   if (account) {
     session.authenticateUser(account.userId);
     session.note(`authenticated user ${account.userId} (${account.nick})`);

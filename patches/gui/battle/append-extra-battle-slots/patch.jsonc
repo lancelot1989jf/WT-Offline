@@ -15,6 +15,10 @@
       "file": "scripts/slotbar/crewslist.nut",
       "edits": [
         {
+          "find": "find-supplied-lineup.nut",
+          "replace": "replace-supplied-lineup.nut"
+        },
+        {
           "find": "find.nut",
           "replace": "replace.nut"
         }

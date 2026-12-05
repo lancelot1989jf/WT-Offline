@@ -67,6 +67,7 @@ export type {
   BattleMatchmakeContext,
   BattleMissionCandidate,
   BattleSettlementContext,
+  InfantryEventRegistration,
   ModCharHandler,
   ModCharRequest,
   ModCharResponse,

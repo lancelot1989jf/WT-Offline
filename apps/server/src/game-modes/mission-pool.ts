@@ -3,11 +3,12 @@ import type { MissionHeader, MultiplayerMissions } from '../game-data/datasets/m
 import type { MissionSelection, UnitClass } from './catalogue/game-mode-declaration.ts';
 
 /** The switch a mission's mission_settings/mission/allowedUnitTypes block uses for each class. */
-const ALLOWED_SWITCH: Readonly<Record<UnitClass, string>> = {
+export const ALLOWED_SWITCH: Readonly<Record<UnitClass, string>> = {
   aircraft: 'isAirplanesAllowed',
   tank: 'isTanksAllowed',
   ship: 'isShipsAllowed',
   helicopter: 'isHelicoptersAllowed',
+  human: 'isHumansAllowed',
 };
 
 /** The selected missions in the order the game lists them, without repeats. */

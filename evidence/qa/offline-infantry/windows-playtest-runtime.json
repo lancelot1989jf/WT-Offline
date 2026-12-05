@@ -1,0 +1,16 @@
+{
+  "kind": "real_entry",
+  "task_id": "offline-infantry",
+  "candidate": "9097d05+d258930a7c31",
+  "entry": "windows-playtest-runtime/health",
+  "outcome": "PASS",
+  "invocation": "在 Windows 临时目录验算 ZIP 摘要并运行 Prepare-OfflineInfantry.ps1，然后用 Node 24.22.3 从隔离启动器目录启动包内的本地服务。",
+  "request": "2.61.0.58 的已登记副本作只读资源输入，启用步兵模组，临时数据目录接收回环健康请求。",
+  "expected": "单独的数据目录和启动入口已创建，服务健康检查成功，Kivu 模式可登记。",
+  "actual": "生成独立 Start-InfantryPlaytest.cmd，运行时摘要与出包记录相符，Windows 本地服务返回 HTTP 200 和 20 个已登记模式。此项验证止于服务端。",
+  "zipSha256": "96371543e0a45dee99bd227d41929f431d0c2b662e6f8193814dd1fb5fd3ac6e",
+  "nativeSha256": "1dbd478a2c09d6d23c2aa4012f6ade427249c44814c7167112a6511e25ddda2b",
+  "modeCount": 20,
+  "node": "24.22.3",
+  "gameVersion": "2.61.0.58"
+}

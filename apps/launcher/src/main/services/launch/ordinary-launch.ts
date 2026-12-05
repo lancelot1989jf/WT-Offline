@@ -45,7 +45,7 @@ type OrdinaryPhase = 'starting-server' | 'starting-game' | 'running' | 'server-r
 export async function runOrdinaryLaunch(
   copyPath: string, dataPath: string, port: number, settings: Settings, signal: AbortSignal,
   publish: (phase: OrdinaryPhase, gameExit?: GameExit) => void,
-  mods?: { readonly modsDir: string; readonly enabledModIds: readonly string[] },
+  mods?: { readonly modsDir: string; readonly enabledModIds: readonly string[]; readonly kivuPlaytestUserId?: string | undefined },
 ): Promise<GameExit> {
   const args = parseLaunchArguments(settings.launchArguments);
   if (!args) throw new AppError('launch_game_failed');
@@ -57,6 +57,7 @@ export async function runOrdinaryLaunch(
       port,
       loggingEnabled: settings.loggingEnabled,
       ...(mods && mods.enabledModIds.length > 0 ? { modsDir: mods.modsDir, enabledModIds: mods.enabledModIds } : {}),
+      ...(mods?.kivuPlaytestUserId === undefined ? {} : { kivuPlaytestUserId: mods.kivuPlaytestUserId }),
     },
     signal,
   );

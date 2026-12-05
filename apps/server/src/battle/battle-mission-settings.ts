@@ -86,6 +86,11 @@ export function battleMissionSettings(plan: BattleLaunchPlan, scores: Readonly<R
   setParam(settings, 'useShipBots', flag(plan.useShipBots));
   setParam(settings, 'maxPlayers', integer(plan.maxPlayers));
   setParam(settings, 'maxBots', integer(plan.maxBots));
+  if (plan.providedUnit) {
+    const allowed = ensureBlock(settings, 'allowedUnitTypes');
+    for (const [name, value] of Object.entries(plan.mission.allowedUnitTypes)) setParam(allowed, name, flag(value));
+    setParam(allowed, 'isHumansAllowed', flag(true));
+  }
 
   addPersistentSpawnCosts(settings, plan.extraBattleSlots);
   const scoreParams = ensureBlock(settings, 'customScoreParams');
@@ -141,6 +146,8 @@ function customBotsBlock(plan: BattleLaunchPlan): BlkBlock {
     poolBlock('allowedAircrafts', 'aircraft', plan.customBots.aircrafts),
     poolBlock('allowedShips', 'ship', plan.customBots.ships),
   );
+  const allowedHumans = plan.providedUnit && plan.mission.infantry?.allowedHumans;
+  if (allowedHumans) bots.blocks.push(structuredClone(allowedHumans));
   addTankAmmoParams(bots, plan.customBots.tanks);
   return bots;
 }

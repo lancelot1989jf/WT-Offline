@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "wtoffline.offline-infantry",
+  "name": {
+    "zh-CN": "离线步兵",
+    "en": "Offline Infantry"
+  },
+  "version": "0.3.0",
+  "author": "WTOffline",
+  "description": {
+    "zh-CN": "提供步兵训练、Kivu 步兵小局和 Kivu 全兵种 128 席测试。",
+    "en": "Adds infantry training, the small Kivu infantry event, and a 128-slot Kivu combined-arms playtest."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"]
+}

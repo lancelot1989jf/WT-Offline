@@ -51,21 +51,19 @@ export function unwrapSessionKey(loginField: string): UnwrappedLogin {
   return { sessionKey, fields: Object.keys(inner) };
 }
 
-/** True when "auth_jwt_enc" decrypts with the session key, i.e. the key was read correctly. */
-export function jwtDecryptsWith(sessionKey: Buffer, authJwtEnc: string): boolean {
+/** Read the sign-in JWT from the client's authenticated envelope. */
+export function decryptMatchingJwt(sessionKey: Buffer, authJwtEnc: string): string | undefined {
   const sealed = Buffer.from(authJwtEnc, 'base64');
-  if (sealed.length < GCM_NONCE_BYTES + GCM_TAG_BYTES) return false;
+  if (sealed.length < GCM_NONCE_BYTES + GCM_TAG_BYTES) return undefined;
   const nonce = sealed.subarray(0, GCM_NONCE_BYTES);
   const tag = sealed.subarray(sealed.length - GCM_TAG_BYTES);
   const body = sealed.subarray(GCM_NONCE_BYTES, sealed.length - GCM_TAG_BYTES);
   try {
     const decipher = createDecipheriv('aes-128-gcm', sessionKey, nonce);
     decipher.setAuthTag(tag);
-    decipher.update(body);
-    decipher.final();
-    return true;
+    return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8').replace(/\0+$/, '');
   } catch {
-    return false;
+    return undefined;
   }
 }
 

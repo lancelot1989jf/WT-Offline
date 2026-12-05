@@ -17,6 +17,7 @@ import {
   type BattleMissionCandidate,
   type BattleSettlementContext,
   type DiscoveredMod,
+  type InfantryEventRegistration,
   type ModCharHandler,
   type ModCharRequest,
   type ModCharResponse,
@@ -47,9 +48,15 @@ interface ScopedHandler<T> {
   readonly fn: T;
 }
 
+export interface RegisteredInfantryEvent {
+  readonly modId: string;
+  readonly event: InfantryEventRegistration;
+}
+
 export class ServerModRuntime {
   readonly #report: (line: string) => void;
   readonly #loadedModIds: string[] = [];
+  readonly #infantryEvents: RegisteredInfantryEvent[] = [];
   readonly #onDatasetsLoaded: ScopedHandler<(datasets: ServerModDatasetsView) => void | Promise<void>>[] = [];
   readonly #onCataloguesReady: ScopedHandler<(catalogues: ServerModCataloguesView) => void | Promise<void>>[] = [];
   readonly #onServerListening: ScopedHandler<(info: { readonly port: number }) => void | Promise<void>>[] = [];
@@ -113,6 +120,10 @@ export class ServerModRuntime {
 
   get loadedModIds(): readonly string[] {
     return this.#loadedModIds;
+  }
+
+  get infantryEvents(): readonly RegisteredInfantryEvent[] {
+    return this.#infantryEvents;
   }
 
   async runDatasetsLoaded(view: ServerModDatasetsView): Promise<void> {
@@ -310,6 +321,7 @@ export class ServerModRuntime {
           onRefresh: (fn) => { this.#onProfileRefresh.push({ modId, fn }); },
         },
         battle: {
+          registerInfantryEvent: (event) => { this.#infantryEvents.push({ modId, event: structuredClone(event) }); },
           onBeforeMatchmake: (fn) => { this.#onBeforeMatchmake.push({ modId, fn }); },
           onFilterMissions: (fn) => { this.#onFilterMissions.push({ modId, fn }); },
           onLiveFact: (fn) => { this.#onLiveFact.push({ modId, fn }); },

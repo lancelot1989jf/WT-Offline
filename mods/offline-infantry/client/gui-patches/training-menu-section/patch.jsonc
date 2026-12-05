@@ -1,0 +1,11 @@
+{
+  "id": "offline-infantry/training-menu-section",
+  "title": "Place infantry training beside the existing tutorials",
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "scripts/mainmenu/topmenusectionsconfigs.nut",
+      "edits": [{ "find": "find.nut", "replace": "replace.nut" }]
+    }
+  ]
+}

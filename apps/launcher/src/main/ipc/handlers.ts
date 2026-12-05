@@ -241,10 +241,12 @@ export function registerIpcHandlers(): void {
 
   handle('launch:getState', () => getLaunchState());
   handle('launch:getLabInfo', () => readInstalledLab().catch(() => null));
-  handle('launch:start', () => {
+  const launchFromHome = (infantry: boolean) => {
     if (maintenanceInProgress() || saveWriteInProgress() || decalImportInProgress()) throw new AppError('maintenance_busy');
-    return startLaunch((state) => broadcast('event:launch-state', state));
-  });
+    return startLaunch((state) => broadcast('event:launch-state', state), infantry);
+  };
+  handle('launch:start', () => launchFromHome(false));
+  handle('launch:startInfantry', () => launchFromHome(true));
   handle('launch:stop', async () => { await stopLaunch(); });
   handle('launch:openServerStatus', () => openServerStatus());
 

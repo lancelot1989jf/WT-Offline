@@ -1,0 +1,63 @@
+{
+  "candidate": "9097d05+d258930a7c31",
+  "clientVersion": "2.61.0.58",
+  "launcherVersion": "0.1.5.0",
+  "sourceFiles": 39,
+  "typecheck": "PASS for root, launcher and mod entry",
+  "launcherBuild": "PASS",
+  "upstreamTests": {
+    "passed": 10
+  },
+  "guiBytecode": {
+    "patches": 54,
+    "scripts": 41,
+    "errors": 0
+  },
+  "copies": {
+    "modOnly": true,
+    "combined": true,
+    "disabled": true,
+    "exePatches": 14,
+    "baseGuiPatches": 50,
+    "nativeModules": 17
+  },
+  "windowsNative": {
+    "msvc": "17.13",
+    "dllSha256": "1dbd478a2c09d6d23c2aa4012f6ade427249c44814c7167112a6511e25ddda2b",
+    "warningsInUnchangedMinHook": 9
+  },
+  "suppliedRoster": {
+    "syntheticEligibility": true,
+    "unentitledDenied": true,
+    "expiredDenied": true,
+    "disabledCountryDenied": true,
+    "cancelledQueue": true,
+    "supplied": [
+      {
+        "country": "ussr",
+        "unit": "ak_12",
+        "playerTeam": 1,
+        "outcome": "win",
+        "results": 1
+      },
+      {
+        "country": "usa",
+        "unit": "m4a1",
+        "playerTeam": 2,
+        "outcome": "lose",
+        "results": 1
+      },
+      {
+        "country": "usa",
+        "unit": "m4a1",
+        "playerTeam": 2,
+        "outcome": "running",
+        "results": 1
+      }
+    ],
+    "settlements": 3,
+    "sourceBotEntries": 6
+  },
+  "quirrelCrewBehavior": "supplied lineup passed for no country rows, one other country, several other countries and hangar return",
+  "windowsGameplay": "NOT_RUN"
+}

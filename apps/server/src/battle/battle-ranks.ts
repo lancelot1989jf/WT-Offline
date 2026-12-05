@@ -226,6 +226,7 @@ function unitClassOfVehicleType(type: VehicleType | undefined): UnitClass | unde
   if (type === 'Aircraft') return 'aircraft';
   if (type === 'Helicopter') return 'helicopter';
   if (type === 'Ship' || type === 'Boat') return 'ship';
+  if (type === 'Human') return 'human';
   return undefined;
 }
 

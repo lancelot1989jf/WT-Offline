@@ -22,6 +22,7 @@ import { grantSupportPlaneModifications, supportPlaneModifications } from './mod
 import { battleSpawnRules } from './game-data/datasets/battle-spawn-rules.ts';
 import { trimUserLogs } from './profile/profile-trophies-log.ts';
 import { PlayerProfiles } from './profile/player-profiles.ts';
+import type { infantryTestInventory } from './profile/infantry-test-inventory.ts';
 import { profileUpgrades } from './profile/profile-upgrades.ts';
 import { serverTimeNow } from './profile/server-time.ts';
 import type { StartingContent } from './profile/starting-content.ts';
@@ -52,6 +53,7 @@ export function setUpProfiles(
   sync?: ProfileSyncContext,
   vehicles: readonly CatalogueVehicle[] = datasets.load(vehicleCatalogue),
   onProfileRefresh?: (profile: BlkBlock, userId: string) => void,
+  prepareInfantryInventory?: ReturnType<typeof infantryTestInventory>,
 ): ProfileServices {
   const startingContent: StartingContent = {
     reserveVehicles: datasets.load(reserveVehicles),
@@ -66,6 +68,7 @@ export function setUpProfiles(
   const profiles = new PlayerProfiles(saves, gameFiles, startingContent, (profile, userId) => {
     const account = sync?.accounts.byUserId(userId);
     if (account && sync) sync.clans.syncProfile(profile, account);
+    prepareInfantryInventory?.(profile, research.techTree, equipment, userId);
     refreshResearchState(profile, research);
     refreshModuleState(profile, equipment);
     grantSupportPlaneModifications(profile, supportPlaneGrants);

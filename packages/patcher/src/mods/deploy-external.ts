@@ -14,6 +14,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
+  constants,
   copyFileSync,
   existsSync,
   linkSync,
@@ -37,6 +38,7 @@ import {
   type DiscoveredMod,
   type ModdableClientPack,
 } from '@wto/mods';
+import { GAME_PACK_FILE, hasGroundAiLoader } from '../ground-ai/game-pack.ts';
 import { addonMountFolderForMod } from './addon-register.ts';
 
 export const MODS_STATE_FILE = join('wtoffline', 'mods-state.json');
@@ -114,21 +116,29 @@ export function prepareOptionalStockPacks(
   stockBackupFolder: string,
   touchedPacks: readonly ModdableClientPack[],
 ): Partial<Record<ModdableClientPack, Uint8Array>> {
-  const result: Partial<Record<ModdableClientPack, Uint8Array>> = {};
-  for (const pack of touchedPacks) {
-    if (CORE_BUILD_PACKS.has(pack)) continue;
-    const backupPath = join(stockBackupFolder, ...pack.split('/'));
-    if (!existsSync(backupPath)) {
-      const livePath = join(copyFolder, ...pack.split('/'));
+  const packs = [...new Set(touchedPacks)].filter((pack) => !CORE_BUILD_PACKS.has(pack)).map((pack) => ({
+    pack,
+    backupPath: join(stockBackupFolder, ...pack.split('/')),
+    livePath: join(copyFolder, ...pack.split('/')),
+  }));
+  const missing = packs.filter(({ backupPath }) => !existsSync(backupPath));
+  if (missing.length > 0) {
+    const modified = new Set(readModsDeployState(copyFolder).optionalPacksModified);
+    for (const { pack, livePath, backupPath } of missing) {
+      if (modified.has(pack) ||
+          (pack === GAME_PACK_FILE && existsSync(livePath) && hasGroundAiLoader(readFileSync(livePath)))) {
+        throw new Error(`missing stock pack "${pack}" at ${backupPath}; the game copy is already modified. Restore this pack from the same game version.`);
+      }
       if (!existsSync(livePath)) {
         throw new Error(`optional game pack "${pack}" does not exist in copy folder ${copyFolder}`);
       }
-      mkdirSync(dirname(backupPath), { recursive: true });
-      copyFileSync(livePath, backupPath);
     }
-    result[pack] = readFileSync(backupPath);
+    for (const { backupPath, livePath } of missing) {
+      mkdirSync(dirname(backupPath), { recursive: true });
+      copyFileSync(livePath, backupPath, constants.COPYFILE_EXCL);
+    }
   }
-  return result;
+  return Object.fromEntries(packs.map(({ pack, backupPath }) => [pack, readFileSync(backupPath)]));
 }
 
 /**

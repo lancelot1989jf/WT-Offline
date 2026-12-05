@@ -1,0 +1,5 @@
+"@override:skirmish" {
+  "@override:infdom" {
+    m:t = "wto_kivu_combined_infdom"
+  }
+}

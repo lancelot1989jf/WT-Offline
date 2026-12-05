@@ -21,6 +21,8 @@ const MISSION_LIST = 'config/mislist.blk';
 const MULTIPLAYER_SECTION = 'skirmish';
 const MISSION_FOLDER = 'gamedata/missions/';
 export const AIR_HISTORICAL_MISSION_FOLDER = 'gamedata/missions/cta/planes/historical/';
+const INFANTRY_MISSION_FOLDER = 'gamedata/missions/cta/humans/';
+const INFANTRY_CATEGORIES = new Set(['infdom', 'infctr']);
 const AIRFIELD_LAYOUT = /\/template_airfields_(low|mid|high|top)_ranks\.blk$/;
 
 export interface MissionCategory {
@@ -39,6 +41,12 @@ interface AirfieldLayoutData {
   /** Ranked airfield imports within the mission's airfields_part.blk, as declared by the game. */
   readonly airfieldLayouts: readonly AirfieldRankLayout[];
   readonly airfieldLayoutProblem?: string;
+}
+
+export interface InfantryMissionData {
+  readonly allowedHumans?: BlkBlock;
+  readonly missingImports: readonly string[];
+  readonly respawnTags: Readonly<Record<'A' | 'B', readonly string[]>>;
 }
 
 export type GroundBattleMode = 'bttl' | 'conq' | 'dom';
@@ -67,6 +75,7 @@ export interface MissionHeader extends AirfieldLayoutData {
   readonly missionParams: readonly BlkParam[];
   /** The same for each per-difficulty "mission" sub-block, keyed by its `difficulty`. */
   readonly difficultyParams: Readonly<Record<string, readonly BlkParam[]>>;
+  readonly infantry?: InfantryMissionData;
 }
 
 export interface MultiplayerMissions {
@@ -76,7 +85,7 @@ export interface MultiplayerMissions {
 
 export const multiplayerMissions: Dataset<MultiplayerMissions> = {
   id: 'multiplayer-missions',
-  version: 5,
+  version: 7,
   extract(source: DatasetSource): MultiplayerMissions {
     const section = blockAt(source.readBlk('char.vromfs.bin', MISSION_LIST), MULTIPLAYER_SECTION);
     if (!section) throw new Error(`${MISSION_LIST} has no "${MULTIPLAYER_SECTION}" block`);
@@ -90,21 +99,65 @@ export const multiplayerMissions: Dataset<MultiplayerMissions> = {
     const paths = source.listFiles('mis.vromfs.bin');
     const pathByName = missionPathsByLowerName(paths);
     const knownPaths = new Set(paths);
+    const requiredNames = new Set(categories.filter((category) => !INFANTRY_CATEGORIES.has(category.name))
+      .flatMap((category) => category.missions));
     const airfieldsByPath = new Map<string, AirfieldLayoutData>();
     const missions: Record<string, MissionHeader> = {};
     for (const name of categories.flatMap((category) => category.missions)) {
       if (name in missions) continue;
       const path = pathByName.get(name.toLowerCase());
-      if (!path) throw new Error(`mission ${name} (${MISSION_LIST}) has no file in mis.vromfs.bin`);
+      if (!path) {
+        if (requiredNames.has(name)) throw new Error(`mission ${name} (${MISSION_LIST}) has no file in mis.vromfs.bin`);
+        continue;
+      }
       const document = source.readBlk('mis.vromfs.bin', path);
       const airfields = path.startsWith(AIR_HISTORICAL_MISSION_FOLDER)
         ? readAirfieldLayouts(source, document, knownPaths, airfieldsByPath) : { airfieldLayouts: [] };
       const groundMode = groundModeByMission.get(name) ?? groundModeFromName(name);
-      missions[name] = readHeader(name, path, document, airfields, groundMode);
+      const header = readHeader(name, path, document, airfields, groundMode);
+      missions[name] = path.startsWith(INFANTRY_MISSION_FOLDER)
+        ? { ...header, infantry: readInfantryMission(document, knownPaths) }
+        : header;
     }
     return { categories, missions };
   },
 };
+
+function readInfantryMission(document: BlkBlock, knownPaths: ReadonlySet<string>): InfantryMissionData {
+  const mission = blockAt(blockAt(document, 'mission_settings'), 'mission');
+  const bots = blockAt(blockAt(mission, 'customRules'), 'customBots');
+  const allowedHumans = blockAt(bots, 'allowedHumans');
+  const missingImports = (blockAt(document, 'imports')?.blocks ?? []).flatMap((entry) => {
+    const path = stringField(entry, 'file')?.toLowerCase();
+    return path && !knownPaths.has(path) ? [path] : [];
+  });
+  // Preserve types, order and duplicate child names through the JSON dataset cache and launch message.
+  return {
+    missingImports,
+    respawnTags: infantryRespawnTags(document),
+    ...(allowedHumans && canSendBlock(allowedHumans) ? { allowedHumans } : {}),
+  };
+}
+
+function infantryRespawnTags(document: BlkBlock): InfantryMissionData['respawnTags'] {
+  const tags = { A: new Set<string>(), B: new Set<string>() };
+  const actions = blockAt(document, 'triggers', 'init', 'actions');
+  for (const action of actions?.blocks ?? []) {
+    if (action.name !== 'missionMarkAsRespawnPoint') continue;
+    const team = stringField(action, 'team');
+    for (const side of ['A', 'B'] as const) {
+      if (team !== side && team !== 'Both') continue;
+      for (const [tag, enabled] of Object.entries(boolFields(blockAt(action, 'tags')))) {
+        if (enabled) tags[side].add(tag);
+      }
+    }
+  }
+  return { A: [...tags.A], B: [...tags.B] };
+}
+
+function canSendBlock(block: BlkBlock): boolean {
+  return block.params.every((param) => SCALAR_TYPES.has(param.value.type)) && block.blocks.every(canSendBlock);
+}
 
 function indexGroundModes(categories: readonly MissionCategory[]): Map<string, GroundBattleMode> {
   const byName = new Map<string, GroundBattleMode>();

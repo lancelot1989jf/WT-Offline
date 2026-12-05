@@ -16,6 +16,8 @@
         break
       }
     }
+    if (wtoBattle?.providedUnit != null && wtoExtraSlot == null)
+      return -1
     if ((wtoExtraSlot?.forceWeapon ?? "") != "")
       requestData.weapon = wtoExtraSlot.forceWeapon
     let wtoSlotMods = wtoExtraSlot?.modifications ?? []
@@ -53,7 +55,7 @@
     let wtoEnabledMods = []
     let wtoDisabledMods = []
     foreach (wtoModName in wtoModNames) {
-      let wtoIsEnabled = wtoExtraSlot == null
+      let wtoIsEnabled = wtoExtraSlot == null || wtoExtraSlot?.useProfileLoadout == true
         ? wtoChardRes.shopIsModificationEnabled(wtoUnitName, wtoModName)
         : (wtoExtraSlot?.allModifications == true || wtoSlotMods.contains(wtoModName))
       let wtoGlobalModBlk = wtoGlobalModsBlk?.getBlockByName(wtoModName)

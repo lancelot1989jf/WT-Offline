@@ -14,6 +14,7 @@
  */
 import { ensureBlock, findBlock, setParam, type BlkBlock } from '@wto/blk';
 import { EMPTY_BLK, int64Field, intField } from './blk-fields.ts';
+import { serverTimeNow } from './server-time.ts';
 
 const ENTITLEMENTS_INFO = 'entitlementsInfo';
 export const PREMIUM_ACCOUNT_ENTITLEMENT = 'PremiumAccount';
@@ -27,6 +28,11 @@ export function hasEntitlement(profile: BlkBlock, name: string, nowFiletime: big
   if (count <= 0) return false;
   const expires = int64Field(entry, 'expiredTime');
   return expires === 0n || expires > nowFiletime;
+}
+
+export function hasInfantryAccess(profile: BlkBlock, entitlements: readonly string[]): boolean {
+  const now = serverTimeNow();
+  return entitlements.some((name) => hasEntitlement(profile, name, now));
 }
 
 export function recordEntitlementPurchase(profile: BlkBlock, name: string): void {

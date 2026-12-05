@@ -1,0 +1,52 @@
+{
+  "kind": "real_entry",
+  "task_id": "offline-infantry",
+  "candidate": "9097d05+d258930a7c31",
+  "outcome": "PASS",
+  "entry": "loopback/kivu-and-legacy-modes",
+  "invocation": "Node 24.22.3 从项目根目录运行 verify-loopback-r2.mjs，输入 2.61.0.58 实包构建和独立临时目录。",
+  "request": "从回环登录和匹配发送实际目录、排队及取消请求。覆盖单开、组合、停用、缺图及版本标记仍在但步兵包缺失。",
+  "expected": "具备完整资源时登记 Kivu，缺资源时只省略 Kivu。普通账号不能建立 Kivu 会话，原有陆空模式仍可开局。",
+  "actual": "单开和组合 20 个模式，停止或缺资源均是 19 个。无步兵资格的试验账号收到认证错误，未收到开局消息。原陆空街机开局正常。",
+  "results": {
+    "scenarios": {
+      "only": {
+        "health": 200,
+        "modes": 20,
+        "registered": true
+      },
+      "combo": {
+        "health": 200,
+        "modes": 20,
+        "registered": true
+      },
+      "off": {
+        "health": 200,
+        "modes": 19,
+        "registered": false
+      },
+      "missing-map": {
+        "health": 200,
+        "modes": 19,
+        "registered": false
+      },
+      "missing-content": {
+        "health": 200,
+        "modes": 19,
+        "registered": false
+      }
+    },
+    "rejected": {
+      "only": "AUTH_REQ_ERROR",
+      "combo": "AUTH_REQ_ERROR"
+    },
+    "regression": [
+      1,
+      3
+    ],
+    "missed": [
+      "missing optional Kivu mission"
+    ],
+    "sharedLocalization": 1
+  }
+}

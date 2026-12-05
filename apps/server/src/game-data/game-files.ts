@@ -56,6 +56,12 @@ export class GameFiles {
     return { size, mtimeMs };
   }
 
+  /** The catalogue checks loose optional resources independently of archive extraction. */
+  hasNonEmptyFile(path: string): boolean {
+    const stats = statSync(join(this.#gameFolder, path), { throwIfNoEntry: false });
+    return stats?.isFile() === true && stats.size > 0;
+  }
+
   #packPath(name: GamePackName): string {
     return join(this.#gameFolder, name);
   }

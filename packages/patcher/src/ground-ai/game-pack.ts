@@ -30,6 +30,12 @@ export interface GamePackResult {
   readonly modules: readonly string[];
 }
 
+export function hasGroundAiLoader(gamePack: Uint8Array): boolean {
+  const archive = readArchive(gamePack);
+  return archive.files.has(GAME_AI_ENTRY) ||
+    new TextDecoder('utf-8').decode(getFile(archive, GAME_MAIN_SCRIPT_PATH)).includes(GAME_MAIN_INJECT);
+}
+
 export function rebuildGamePack(stockGamePack: Uint8Array, inputs: GroundAiBuildInputs): GamePackResult {
   const archive = readArchive(stockGamePack);
   const mainText = new TextDecoder('utf-8').decode(getFile(archive, GAME_MAIN_SCRIPT_PATH));

@@ -20,7 +20,7 @@ function loadOrderedMods(modsDir: string | undefined, enabledJson: string | unde
 }
 
 async function serve(): Promise<void> {
-  const [gameFolder, dataFolder, portText, loggingFlag, modsDir, enabledModIdsJson] = process.argv.slice(2);
+  const [gameFolder, dataFolder, portText, loggingFlag, modsDir, enabledModIdsJson, kivuPlaytestUserId] = process.argv.slice(2);
   const port = Number(portText);
   if (!gameFolder || !dataFolder || !Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('Invalid local server arguments.');
@@ -32,6 +32,7 @@ async function serve(): Promise<void> {
     dataFolder,
     port,
     loggingEnabled,
+    ...(kivuPlaytestUserId === undefined ? {} : { kivuPlaytestUserId }),
     ...(mods.length > 0 ? { mods } : {}),
     report: console.info,
   });

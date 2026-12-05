@@ -82,6 +82,21 @@ export interface BattleMissionCandidate {
   readonly postfix?: string;
 }
 
+/** A supplied-roster practice event using an infantry mission in the local game installation. */
+export interface InfantryEventRegistration {
+  readonly gameModeId: number;
+  readonly name: string;
+  readonly locName: string;
+  readonly missionCategory: 'infdom' | 'infctr';
+  readonly missionName: string;
+  /** A stock soldier for each mission country, keyed by the matching protocol's country name. */
+  readonly unitsByCountry: Readonly<Record<string, string>>;
+  /** Request bot fill to the mission's balanced slot capacity (up to 64 per side). */
+  readonly fillMissionSlots?: boolean;
+  /** Standalone playtest roster for each side, including vehicles with in-mission spawn points. */
+  readonly supportUnitsByCountry?: Readonly<Record<string, readonly string[]>>;
+}
+
 export interface BattleFilterMissionsContext {
   readonly userId: string;
   readonly modeId: number;
@@ -164,6 +179,8 @@ export interface ServerModHooksApi {
     onRefresh(handler: (profile: BlkBlock, userId: string) => void): void;
   };
   readonly battle: {
+    /** Register during mod setup. Unavailable missions and rosters are reported and omitted. */
+    registerInfantryEvent(event: InfantryEventRegistration): void;
     onBeforeMatchmake(handler: (ctx: BattleMatchmakeContext) => void): void;
     /** Filter or reorder candidate missions before matchmaking picks one; return the desired subset. */
     onFilterMissions(handler: (ctx: BattleFilterMissionsContext) => readonly BattleMissionCandidate[] | void): void;

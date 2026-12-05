@@ -26,6 +26,7 @@
  * missionsBanMode (map preferences; absent means none, mapPreferencesParams.nut).
  */
 import type { MissionHeader } from '../game-data/datasets/multiplayer-missions.ts';
+import { INFANTRY_ACCESS_FEATURE } from '../game-data/datasets/infantry-access.ts';
 import type { MissionRotationRanks } from './air-realistic-missions.ts';
 import type { GameModeDeclaration, ModeDifficulty } from './catalogue/game-mode-declaration.ts';
 
@@ -56,6 +57,7 @@ export function buildModeDefinition(mode: GameModeDeclaration, missions: readonl
   const minTeamSize = mode.teamSizeOverride?.min ?? 1;
   const maxTeamSize = mode.teamSizeOverride?.max ?? teamSize(mode, missions);
   const maxRespawns = modeMaxRespawns(mode);
+  const infantry = mode.providedInfantry;
   const team = {
     countries: [...countries],
     allowedCrafts: mode.allowedClasses.map((unitClass) => {
@@ -64,7 +66,7 @@ export function buildModeDefinition(mode: GameModeDeclaration, missions: readonl
         ? { class: unitClass }
         : { class: unitClass, mranks: { min: minMrank } };
     }),
-    requiredCrafts: [{ class: mode.requiredClass }],
+    requiredCrafts: infantry ? [] : [{ class: mode.requiredClass }],
     minTeamSize,
     maxTeamSize,
   };
@@ -85,8 +87,10 @@ export function buildModeDefinition(mode: GameModeDeclaration, missions: readonl
     ...(mode.minMRankForSmallTeamsBattles === undefined ? {} : { minMRankForSmallTeamsBattles: mode.minMRankForSmallTeamsBattles }),
     visible: true,
     disabled: false,
-    teamA: team,
-    teamB: structuredClone(team),
+    // Stock eventInfo.nut handles capability visibility and eventsManager.nut supports supplied craft.
+    ...(infantry ? { reqFeature: INFANTRY_ACCESS_FEATURE, requireCrafts: false } : {}),
+    teamA: infantry ? { ...team, countries: [infantry.countryAllies] } : team,
+    teamB: infantry ? { ...structuredClone(team), countries: [infantry.countryAxis] } : structuredClone(team),
     mission_decl: {
       difficulty: MISSION_DIFFICULTY[mode.difficulty],
       ...(maxRespawns === undefined ? {} : { maxRespawns }),

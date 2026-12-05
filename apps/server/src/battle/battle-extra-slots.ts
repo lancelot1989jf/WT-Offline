@@ -41,6 +41,8 @@ export interface ExtraBattleSlot {
   readonly persistentCost?: number;
   /** Every modification of the unit is enabled. */
   readonly allModifications: boolean;
+  /** Use the equipment selected on a supplied test unit, including mutually exclusive mods. */
+  readonly useProfileLoadout?: true;
   /** The modifications enabled when not `allModifications`; the unit is otherwise stock. */
   readonly modifications: readonly string[];
   readonly forceWeapon?: string;

@@ -1,6 +1,4 @@
   let appendWtoExtraBattleCrews = function(baseCrews) {
-    let { ndbTryRead } = require("nestdb")
-    let wtoBattle = ndbTryRead(["wto", "activeBattle"])
     let extraSlots = wtoBattle?.extraBattleSlots
     if (extraSlots == null || extraSlots.len() == 0)
       return baseCrews
@@ -13,19 +11,7 @@
       let unitName = slot?.unitName ?? ""
       if (unitName == "")
         continue
-      merged.append({
-        id = -1 - idx
-        idCountry = 0
-        idInCountry = merged.len()
-        country = curCountry
-        aircraft = unitName
-        isEmpty = 0
-        trainedSpec = { [unitName] = 2 }
-        trained = [unitName]
-        skillPoints = 0
-        lockedTillSec = 0
-        isLocked = 0
-      })
+      merged.append(makeWtoBattleCrew(unitName, curCountry, -1 - idx, merged.len()))
     }
     return merged
   }

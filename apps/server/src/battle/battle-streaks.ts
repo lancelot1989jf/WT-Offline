@@ -442,7 +442,7 @@ function flag(p: StreakParams, name: string): boolean {
 
 
 /** ediff of the mission's unit type (unit type x 3 + difficulty, as unlocks.blk "missionType" lists it). */
-const EDIFF_BASE: Readonly<Record<UnitClass, number>> = { aircraft: 0, tank: 3, ship: 6, helicopter: 9 };
+const EDIFF_BASE: Readonly<Record<Exclude<UnitClass, 'human'>, number>> = { aircraft: 0, tank: 3, ship: 6, helicopter: 9 };
 
 /** The battle awards of the game data, bound to the vehicles they are judged on. */
 export class BattleStreaks {
@@ -457,6 +457,7 @@ export class BattleStreaks {
   }
 
   evaluate(facts: StreakFacts, session: Pick<BattleSession, 'difficulty' | 'requiredClass' | 'missionName'>): AwardedStreak[] {
+    if (session.requiredClass === 'human') return [];
     const difficulty = economyDifficulty(session.difficulty);
     return evaluateStreaks(this.#definitions, facts, {
       difficulty,

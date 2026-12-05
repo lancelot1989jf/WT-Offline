@@ -21,6 +21,7 @@ export const LaunchStateSchema = z.object({
     'server-running', 'game-exited', 'stopping', 'port-busy', 'version-changed', 'server-exited', 'failed',
   ]),
   copyId: z.uuid().optional(),
+  infantry: z.literal(true).optional(),
   port: z.number().int().min(1).max(65535).optional(),
   filesWritten: z.number().int().nonnegative().optional(),
   filesTotal: z.number().int().nonnegative().optional(),

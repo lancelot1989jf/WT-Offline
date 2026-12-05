@@ -39,6 +39,17 @@ function onWtoBattleNotify(ev) {
   let { setSessionLobbySettings, switchSessionLobbyStatus } = require("%scripts/matchingRooms/sessionLobbyManager.nut")
 
   notifyQueueLeave({})
+  let providedUnit = ev.battle?.providedUnit
+  if (providedUnit != null) {
+    let { isUnitAvailableForGM } = require("%scripts/unit/unitInSlotbarStatus.nut")
+    let unit = getAircraftByName(providedUnit)
+    let localKivu = ev.battle?.kivuPlaytest == true && ev.battle?.modeName == "wto_offline_infantry_kivu_combined"
+    let canUseUnit = localKivu ? (unit?.isHuman() ?? false) : isUnitAvailableForGM(unit, GM_DOMINATION)
+    if (!canUseUnit) {
+      scene_msg_box("wto_infantry_unavailable", null, loc("mainmenu/unitTypeLocked"), [["ok", @() null]], "ok")
+      return
+    }
+  }
   destroySessionScripted("on start wto local battle")
   ndbWrite(["wto", "activeBattle"], ev.battle)
   if (ndbExists(["wto", "battleLog"]))

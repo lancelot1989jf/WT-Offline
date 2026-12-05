@@ -42,6 +42,7 @@ export function battleLaunchNotify(
   awards: BannerParams,
   scores: Readonly<Record<string, number>>,
   backups?: BattleBackupAllowance,
+  kivuPlaytest = false,
 ): BattleLaunchNotify {
   return {
     from: 'wto_battle',
@@ -67,7 +68,9 @@ export function battleLaunchNotify(
       economicName: plan.economicName,
       country: plan.country,
       missionName: plan.missionName,
+      ...(kivuPlaytest ? { kivuPlaytest: true } : {}),
       ...(plan.selectedSlot ? { selectedSlot: plan.selectedSlot } : {}),
+      ...(plan.providedUnit ? { providedUnit: plan.providedUnit } : {}),
       extraBattleSlots: plan.extraBattleSlots,
       ...(plan.spawnScore ? { spawnScore: plan.spawnScore } : {}),
       ...(backups ? { backups } : {}),

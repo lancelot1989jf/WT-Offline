@@ -3,7 +3,18 @@
  */
 
 /** Vehicle classes, named as the stock UI names unit types in event craft rules (scripts/unit/baseUnitTypes.nut). */
-export type UnitClass = 'aircraft' | 'tank' | 'ship' | 'helicopter';
+export type UnitClass = 'aircraft' | 'tank' | 'ship' | 'helicopter' | 'human';
+
+/** Supplied lineups on the two sides named in the infantry mission. */
+export interface ProvidedInfantry {
+  readonly countryAllies: string;
+  readonly countryAxis: string;
+  readonly unitsByCountry: ReadonlyMap<string, string>;
+  readonly supportUnitsByCountry: ReadonlyMap<string, readonly string[]>;
+  readonly fillMissionSlots: boolean;
+  readonly minMrank: number;
+  readonly maxMrank: number;
+}
 
 export type ModeDifficulty = 'arcade' | 'realistic' | 'simulator';
 
@@ -54,6 +65,8 @@ export interface GameModeDeclaration {
   readonly maxRespawns?: number;
   /** Additional scalar settings the local host needs from this mode's missions. */
   readonly missionRuleKeys?: readonly string[];
+  /** The event supplies the player's soldier without equipping their hangar crew. */
+  readonly providedInfantry?: ProvidedInfantry;
   /** False for modes whose native weapon rules replace combat presets. Defaults to true. */
   readonly allowBotAircraftLoadouts?: boolean;
   /** Minimum `mrank` exposed on the parent mode for Night Battles (`scripts/events/eventinfo.nut:134-136`). */

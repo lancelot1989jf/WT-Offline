@@ -39,6 +39,7 @@ import { consumeBattleSpares } from './battle-spares.ts';
 import { appendStreakLogs } from './battle-streak-log.ts';
 import type { BattleStreaks } from './battle-streaks.ts';
 import type { BattleSession } from './battle-session-store.ts';
+import { settleInfantryBattle } from './infantry-settlement.ts';
 import { wagerBattle } from './battle-wager.ts';
 
 /** Talisman modification name (scripts/airinfo.nut shopIsModificationEnabled(unit, "premExpMul")). */
@@ -60,6 +61,10 @@ export interface BattleSettlementDeps {
 const REPAIR_MODE: Readonly<Record<ModeDifficulty, RepairMode>> = { arcade: 'Arcade', realistic: 'Historical', simulator: 'Simulation' };
 
 export function settleBattle(profile: BlkBlock, report: BattleReport, session: BattleSession, deps: BattleSettlementDeps): void {
+  if (session.providedUnit) {
+    settleInfantryBattle(profile, report, session, deps.economy, session.practiceUnits ?? new Set([session.providedUnit]));
+    return;
+  }
   const difficulty = economyDifficulty(session.difficulty);
   const now = serverTimeNow();
   const log = { timeSec: serverTimeToUnixSeconds(now), roomId: session.roomId };

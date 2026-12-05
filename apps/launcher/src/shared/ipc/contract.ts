@@ -327,6 +327,10 @@ export const ipcContract = {
     input: z.void(),
     output: LaunchStateSchema,
   },
+  'launch:startInfantry': {
+    input: z.void(),
+    output: LaunchStateSchema,
+  },
   'launch:stop': {
     input: z.void(),
     output: z.void(),

@@ -258,6 +258,7 @@ function branchOf(
 ): { country: string; type: string } | undefined {
   const played = research.techTree.vehicle(vehicle);
   if (played) return { country: played.country, type: redirectedBranch(profile, research, played.country, played.type) };
+  if (ctx.requiredClass === 'human') return undefined;
   const fallback = fallbackBranch(profile, ctx.country, ctx.requiredClass);
   return { country: ctx.country, type: redirectedBranch(profile, research, ctx.country, fallback) };
 }
@@ -267,8 +268,8 @@ function redirectedBranch(profile: BlkBlock, research: ResearchRules, country: s
   return destination && hasUnresearchedBranchVehicle(profile, research, country, destination) ? destination : type;
 }
 
-function fallbackBranch(profile: BlkBlock, country: string, requiredClass: UnitClass): VehicleDomain {
-  const preferred: Readonly<Record<UnitClass, readonly VehicleDomain[]>> = {
+function fallbackBranch(profile: BlkBlock, country: string, requiredClass: Exclude<UnitClass, 'human'>): VehicleDomain {
+  const preferred: Readonly<Record<Exclude<UnitClass, 'human'>, readonly VehicleDomain[]>> = {
     tank: ['Tank', 'Aircraft', 'Helicopter', 'Boat', 'Ship'],
     aircraft: ['Aircraft', 'Helicopter', 'Tank', 'Boat', 'Ship'],
     helicopter: ['Helicopter', 'Aircraft', 'Tank', 'Boat', 'Ship'],

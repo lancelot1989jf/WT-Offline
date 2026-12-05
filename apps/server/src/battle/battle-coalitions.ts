@@ -8,7 +8,7 @@
  */
 import { randomInt } from 'node:crypto';
 import type { CatalogueVehicle } from '../game-data/datasets/vehicle-catalogue.ts';
-import type { ModeDifficulty, UnitClass } from '../game-modes/catalogue/game-mode-declaration.ts';
+import type { ModeDifficulty, ProvidedInfantry, UnitClass } from '../game-modes/catalogue/game-mode-declaration.ts';
 import { stripCountryPrefix, unitClassOfExpClass, vehicleMrank } from './battle-ranks.ts';
 import type { BattleTuning } from './battle-tuning.ts';
 
@@ -27,6 +27,17 @@ export interface CoalitionPairingInput {
   readonly minMrank: number;
   readonly maxMrank: number;
   readonly tuning: BattleTuning;
+}
+
+/** Infantry spawn wings belong to the two countries in the mission header. */
+export function infantryCoalitions(infantry: ProvidedInfantry, playerCountry: string): CoalitionPairing {
+  const countryAllies = stripCountryPrefix(infantry.countryAllies);
+  const countryAxis = stripCountryPrefix(infantry.countryAxis);
+  return {
+    playerTeam: playerCountry === infantry.countryAllies ? 1 : 2,
+    countriesAllies: [countryAllies], countriesAxis: [countryAxis],
+    countryAllies, countryAxis, symmetricTeams: false,
+  };
 }
 
 export interface CoalitionPairing {

@@ -69,7 +69,8 @@
     "readyMissing": "Ready · {{count}} features unavailable",
     "readyDetail": "Game {{version}}",
     "missingFolder": "Client folder not found",
-    "launch": "Launch"
+    "launch": "Launch",
+    "launchInfantry": "Launch Infantry Test"
   },
   "launch": {
     "checking": "Checking the client",
@@ -89,6 +90,7 @@
     "cancel": "Cancel",
     "stop": "End game",
     "retry": "Retry",
+    "infantryRunningDetail": "Sign in using the selected local account. The isolated playtest opens Kivu directly.",
     "check": "Check",
     "version-changed": "The client version has changed",
     "versionDetail": "Game version {{version}}",
@@ -1079,6 +1081,10 @@
     "launch_lab_version": "The lab client and the stock backup must use the same game version.",
     "launch_lab_failed": "The isolated launch failed. See the launcher log.",
     "launch_game_running": "Another game process is running.",
+    "launch_infantry_version": "The infantry test requires game version {{version}}.",
+    "launch_infantry_mod_missing": "The bundled infantry test mod is missing or incompatible.",
+    "launch_infantry_test_location": "Select the bundled, isolated Kivu copy in the test launcher.",
+    "launch_infantry_test_account": "Create or select a local test account on the test launcher's Saves page first.",
     "launch_copy_in_steam": "The development lab requires a client and data folder outside Steam.",
     "launch_steam_confirmation_required": "Confirm the Steam locations in Client Maintenance before launching.",
     "launch_location": "The client, stock backup, or data folder location is invalid.",

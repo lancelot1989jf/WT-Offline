@@ -69,7 +69,8 @@
     "readyMissing": "就绪 · {{count}} 项功能不可用",
     "readyDetail": "游戏 {{version}}",
     "missingFolder": "客户端目录不存在",
-    "launch": "启动"
+    "launch": "启动",
+    "launchInfantry": "启动步兵测试"
   },
   "launch": {
     "checking": "正在检查客户端",
@@ -89,6 +90,7 @@
     "cancel": "取消",
     "stop": "结束游戏",
     "retry": "重试",
+    "infantryRunningDetail": "使用选定的本地账号登录。独立测试副本会直接进入 Kivu。",
     "check": "检查",
     "version-changed": "客户端版本已变更",
     "versionDetail": "游戏版本 {{version}}",
@@ -1079,6 +1081,10 @@
     "launch_lab_version": "实验客户端和原版文件备份必须使用同一游戏版本。",
     "launch_lab_failed": "隔离启动失败。请查看启动器日志。",
     "launch_game_running": "已有游戏进程在运行。",
+    "launch_infantry_version": "步兵测试需要游戏版本 {{version}}。",
+    "launch_infantry_mod_missing": "启动器附带的步兵测试模组缺失或不兼容。",
+    "launch_infantry_test_location": "请先在测试启动器中选中随附的 Kivu 独立副本。",
+    "launch_infantry_test_account": "请先在测试启动器的存档页创建或选择本地测试账号。",
     "launch_copy_in_steam": "隔离实验需使用 Steam 目录外的客户端和数据目录。",
     "launch_steam_confirmation_required": "请在客户端维护中确认 Steam 目录后再启动。",
     "launch_location": "客户端、原版文件备份或数据目录的位置无效。",

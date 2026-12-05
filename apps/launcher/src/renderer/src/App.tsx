@@ -129,6 +129,7 @@ export function App({ info, initialSettings, initialCopies }: AppProps) {
   const launchStatus: LaunchState = perCopyStatus && launch.copyId && launch.copyId !== record?.id ? { phase: 'ready' } : launch;
   const home = homeBar(record, launchStatus, t, wizard.start, {
     start: () => { ipcInvoke('launch:start').catch(report); },
+    startInfantry: () => { ipcInvoke('launch:startInfantry').catch(report); },
     stop: () => { ipcInvoke('launch:stop').catch(report); },
     checkVersion: () => go({ page: 'copies', section: 'features' }),
     relocate: () => { if (record) relocateCopy(record.id); },

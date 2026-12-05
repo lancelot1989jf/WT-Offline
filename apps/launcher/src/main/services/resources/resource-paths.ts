@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { app } from 'electron';
 import { activeDownloadedPack } from '../patch-pack/pack-store.ts';
@@ -19,6 +20,8 @@ export interface ResourcePaths {
   readonly appIcon: string;
   /** Bundled example mod templates seeded into an empty mods folder on first use. */
   readonly modTemplates: string;
+  /** Launcher-owned mods used by the dedicated test launch action. */
+  readonly playtestMods: string;
   /** Modular ground AI daScript sources injected into `game.vromfs.bin` when active. */
   readonly groundAiScripts: string;
 }
@@ -37,6 +40,7 @@ export function bundledResourcePaths(): ResourcePaths {
       networkHookLibrary: join(process.resourcesPath, 'native', 'wto_ws.dll'),
       appIcon: join(process.resourcesPath, 'icon.ico'),
       modTemplates: join(process.resourcesPath, 'mod-templates'),
+      playtestMods: join(process.resourcesPath, 'playtest-mods'),
       groundAiScripts: join(process.resourcesPath, 'game-ai', 'ground'),
     };
   }
@@ -47,10 +51,16 @@ export function bundledResourcePaths(): ResourcePaths {
     networkHookLibrary: join(repository, 'build', 'native', 'wto_ws.dll'),
     appIcon: join(repository, 'apps', 'launcher', 'resources', 'icon.ico'),
     modTemplates: join(repository, 'mod-dev-docs', 'templates'),
+    playtestMods: join(repository, 'mods'),
     groundAiScripts: join(repository, 'game-ai', 'ground'),
   };
 }
 
 export function usesDownloadedPacks(): boolean {
   return app.isPackaged || process.env['WTO_USE_PATCH_PACK'] === '1';
+}
+
+/** QA packages carry this marker outside the app bundle to keep their settings and updates isolated. */
+export function isInfantryPlaytestLauncher(): boolean {
+  return app.isPackaged && existsSync(join(process.resourcesPath, 'infantry-playtest'));
 }

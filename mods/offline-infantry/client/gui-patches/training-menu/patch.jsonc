@@ -1,0 +1,11 @@
+{
+  "id": "offline-infantry/training-menu",
+  "title": "Offer infantry training in the existing hangar menu",
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "scripts/mainmenu/topmenubuttonsconfigs.nut",
+      "edits": [{ "find": "find-config.nut", "replace": "replace-config.nut" }]
+    }
+  ]
+}

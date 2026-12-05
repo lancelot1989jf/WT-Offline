@@ -16,9 +16,11 @@ import { DAILY_BACKUP, normalizeBackupUnitName, recordDailyBackupSpawn } from '.
 import type { GameModes, OfferedGameMode } from '../game-modes/game-modes.ts';
 import { crewSlotVehicleOfCountry, crewVehiclesOfCountry } from '../profile/profile-crews.ts';
 import { dailySparesLeft } from '../profile/profile-daily-spares.ts';
+import { hasInfantryAccess } from '../profile/profile-entitlements.ts';
 import { vehicleMrankDelta } from '../profile/profile-hangar.ts';
 import { spareCount } from '../profile/profile-vehicle-state.ts';
 import type { PlayerProfiles } from '../profile/player-profiles.ts';
+import { serverTimeNow } from '../profile/server-time.ts';
 import { battleLaunchNotify, type BattleBackupAllowance, type BattleLaunchNotify } from './battle-launch-notify.ts';
 import type { MatchingRequestHandler } from './matching-requests.ts';
 
@@ -28,14 +30,27 @@ export interface BattleQueueDependencies {
   readonly matchmaker: BattleMatchmaker;
   readonly sessions: BattleSessionStore;
   readonly economy: BattleEconomy;
+  readonly infantryEntitlements?: readonly string[];
+  readonly kivuPlaytestUserId?: string;
   readonly notifyLaunch: (userId: string, payload: BattleLaunchNotify) => void;
   readonly onBeforeMatchmake?: (ctx: BattleMatchmakeContext) => void;
 }
 
 export function battleQueueRequests(deps: BattleQueueDependencies): Array<[string, MatchingRequestHandler]> {
+  const kivu = deps.kivuPlaytestUserId ? deps.gameModes.byName('wto_offline_infantry_kivu_combined') : undefined;
+  let kivuStarted = false;
   return [
     ['wtmm_static.calc_ranks', (request) => answerCalcRanks(request.params, deps.gameModes)],
     ['match.enqueue', (request, session) => handleEnqueue(request.params, session, deps)],
+    ['wto_battle.start_kivu_playtest', ({ params }, session) => {
+      const userId = session.authenticatedUserId();
+      if (!kivu || !userId || userId !== deps.kivuPlaytestUserId || kivuStarted) return { available: false };
+      const country = params.country === 'country_ussr' || params.country === 'ussr' ? 'ussr' : 'usa';
+      const result = handleEnqueue({ game_mode_id: kivu.declaration.gameModeId, players: { [userId]: { country } } },
+        session, deps, kivu);
+      if (!result.error) kivuStarted = true;
+      return { available: true, ...result };
+    }],
     ['match.leave_queue', (_request, session) => {
       const userId = session.authenticatedUserId();
       if (userId) deps.sessions.cancelPendingForUser(userId);
@@ -72,9 +87,9 @@ function answerCalcRanks(params: Readonly<Record<string, unknown>>, gameModes: G
     const scopedCrafts = singleSlotCraft && singleSlotCraft.unitClass === mode?.declaration.requiredClass
       ? [singleSlotCraft]
       : crafts;
-    const mrank = mode
+    const mrank = mode?.declaration.providedInfantry?.minMrank ?? (mode
       ? maxModeMrank(scopedCrafts, mode.declaration.requiredClass, mode.declaration.allowedClasses)
-      : scopedCrafts.reduce((max, craft) => Math.max(max, craft.mrank), 0);
+      : scopedCrafts.reduce((max, craft) => Math.max(max, craft.mrank), 0));
     answer[rawPlayer.name] = [{ mrank }];
   }
   return answer;
@@ -84,14 +99,15 @@ function handleEnqueue(
   params: Readonly<Record<string, unknown>>,
   session: { authenticatedUserId(): string | undefined; note(text: string): void },
   deps: BattleQueueDependencies,
+  kivuPlaytest?: OfferedGameMode,
 ): Record<string, unknown> {
   const userId = session.authenticatedUserId();
   if (!userId) {
     session.note('rejected: matching session is not authenticated');
     return { error: 'AUTH_REQ_ERROR' };
   }
-  const modes = resolveQueuedModes(params, deps.gameModes);
-  if (modes.length === 0) {
+  const requestedModes = resolveQueuedModes(params, deps.gameModes);
+  if (requestedModes.length === 0) {
     session.note('rejected: unknown game mode');
     return { error: 'UNKNOWN_GAME_MODE' };
   }
@@ -101,6 +117,14 @@ function handleEnqueue(
     return { error: 'BAD_PARAMS' };
   }
   const profile = deps.profiles.profileOf(userId);
+  const modes = requestedModes.some(({ declaration }) => declaration.providedInfantry)
+    && !hasInfantryAccess(profile, deps.infantryEntitlements ?? [])
+    ? requestedModes.filter((mode) => !mode.declaration.providedInfantry || mode === kivuPlaytest)
+    : requestedModes;
+  if (modes.length === 0) {
+    session.note('rejected: missing active infantry entitlement');
+    return { error: 'AUTH_REQ_ERROR' };
+  }
   const slotVehicles = crewVehiclesOfCountry(profile, playerEntry.country);
   const idInCountry = playerEntry.selectedSlot;
   const selectedSlotVehicle = idInCountry === undefined ? undefined : crewSlotVehicleOfCountry(profile, playerEntry.country, idInCountry);
@@ -135,9 +159,11 @@ function handleEnqueue(
     deps.sessions.clearPending(userId, launch.sessionId);
     const battle = deps.sessions.findForUser(launch.sessionId, userId);
     if (!battle) return;
-    const awards = deps.economy.bannerParams(playerVehicles, economyDifficulty(battle.difficulty), battle.modeName);
+    const awards = deps.economy.bannerParams(battle.providedUnit ? [] : playerVehicles,
+      economyDifficulty(battle.difficulty), battle.modeName);
     const backups = launch.allowSpares ? configureBattleBackups(battle, profile) : undefined;
-    deps.notifyLaunch(userId, battleLaunchNotify(launch, awards, deps.economy.missionScores(battle.modeName), backups));
+    deps.notifyLaunch(userId, battleLaunchNotify(launch, awards, deps.economy.missionScores(battle.modeName), backups,
+      kivuPlaytest?.declaration.gameModeId === launch.modeId));
   });
   return {};
 }

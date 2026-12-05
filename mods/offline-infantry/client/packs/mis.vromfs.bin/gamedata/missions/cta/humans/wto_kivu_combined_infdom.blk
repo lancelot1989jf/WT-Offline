@@ -1,0 +1,98 @@
+// Reuse the installed Kivu level, stock infantry units, capture rules and two 64-slot wings.
+include "kivu_infdom.blk"
+
+"@override:mission_settings" {
+  "@override:mission" {
+    "@override:locName":t = "wto/offlineInfantry/kivuCombined"
+    "@override:randomSpawnTeams":b = no
+    "@override:allowedUnitTypes" {
+      "@override:isAirplanesAllowed":b = yes
+      "@override:isShipsAllowed":b = yes
+      isHumansAllowed:b = yes
+    }
+  }
+}
+
+"@override:triggers" {
+  "@override:init" {
+    "@override:actions" {
+      missionMarkAsRespawnPoint {
+        target:t = "wto_kivu_west_air"
+        team:t = "A"
+        loc_name:t = "missions/air_spawn"
+        showOnMap:b = yes
+        radius:r = -1
+        tags { air:b = yes; helicopter:b = no; human:b = no; ship:b = no; tank:b = no }
+      }
+      missionMarkAsRespawnPoint {
+        target:t = "wto_kivu_east_air"
+        team:t = "B"
+        loc_name:t = "missions/air_spawn"
+        showOnMap:b = yes
+        radius:r = -1
+        tags { air:b = yes; helicopter:b = no; human:b = no; ship:b = no; tank:b = no }
+      }
+      missionMarkAsRespawnPoint {
+        target:t = "wto_kivu_west_coastal"
+        team:t = "A"
+        isIndividual:b = yes
+        showOnMap:b = yes
+        radius:r = -1
+        tags { air:b = no; human:b = no; ship:b = yes; boat:b = yes; tank:b = no }
+      }
+      missionMarkAsRespawnPoint {
+        target:t = "wto_kivu_east_coastal"
+        team:t = "B"
+        isIndividual:b = yes
+        showOnMap:b = yes
+        radius:r = -1
+        tags { air:b = no; human:b = no; ship:b = yes; boat:b = yes; tank:b = no }
+      }
+      missionMarkAsRespawnPoint {
+        target:t = "wto_kivu_west_fleet"
+        team:t = "A"
+        isIndividual:b = yes
+        showOnMap:b = yes
+        radius:r = -1
+        tags {
+          air:b = no; human:b = no; ship:b = yes; boat:b = no; tank:b = no
+          type_frigate:b = yes; type_destroyer:b = yes; type_light_cruiser:b = yes
+          type_heavy_cruiser:b = yes; type_battlecruiser:b = yes; type_battleship:b = yes
+        }
+      }
+      missionMarkAsRespawnPoint {
+        target:t = "wto_kivu_east_fleet"
+        team:t = "B"
+        isIndividual:b = yes
+        showOnMap:b = yes
+        radius:r = -1
+        tags {
+          air:b = no; human:b = no; ship:b = yes; boat:b = no; tank:b = no
+          type_frigate:b = yes; type_destroyer:b = yes; type_light_cruiser:b = yes
+          type_heavy_cruiser:b = yes; type_battlecruiser:b = yes; type_battleship:b = yes
+        }
+      }
+    }
+  }
+}
+
+"@override:areas" {
+  wto_kivu_west_air { type:t = "Sphere"; tm:m = [[350,0,0][0,350,0][0,0,350][-5200,1600,760]]; props {} }
+  wto_kivu_east_air { type:t = "Sphere"; tm:m = [[-350,0,0][0,350,0][0,0,-350][7400,1600,760]]; props {} }
+  // Water is at y=0. Positions were checked against the 2.61.0.58 Kivu HM2 heightmap.
+  wto_kivu_west_coastal { type:t = "Sphere"; tm:m = [[14,0,0][0,14,0][0,0,14][680,0,320]]; props {} }
+  wto_kivu_east_coastal { type:t = "Sphere"; tm:m = [[-14,0,0][0,14,0][0,0,-14][1210,0,320]]; props {} }
+  wto_kivu_west_fleet { type:t = "Sphere"; tm:m = [[20,0,0][0,20,0][0,0,20][760,0,190]]; props {} }
+  wto_kivu_east_fleet { type:t = "Sphere"; tm:m = [[-20,0,0][0,20,0][0,0,-20][950,0,280]]; props {} }
+
+  // Extend the south side of the ground boundary to cover the water used by the two ship approaches.
+  "@override:battle_area_ground" {
+    "@delete-all:polygonPoint":p3 = 0,0,0
+    polygonPoint:p3 = 420,-55,40
+    polygonPoint:p3 = 1265,-55,40
+    polygonPoint:p3 = 1643,-17,273
+    polygonPoint:p3 = 1636.41,-5.60,1215.34
+    polygonPoint:p3 = 787.35,4.15,1192.85
+    polygonPoint:p3 = 571.18,-36,666.62
+  }
+}

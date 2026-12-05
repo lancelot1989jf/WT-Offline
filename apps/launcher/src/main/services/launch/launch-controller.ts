@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { app, BrowserWindow, shell } from 'electron';
+import { discoverMods, resolveModLoadOrder } from '@wto/mods';
 import { AccountStore, LOOPBACK } from '@wto/server';
 import { executableVersion, GAME_FILES, isInSteamLibrary } from '@wto/patcher';
 import { AppError } from '@shared/errors.ts';
+import { INFANTRY_PLAYTEST_GAME_VERSION, INFANTRY_PLAYTEST_MOD_ID } from '@shared/infantry-playtest.ts';
 import type { InstallRecord } from '@shared/schemas/install.ts';
 import type { GameExit, LaunchState } from '@shared/schemas/launch.ts';
 import type { Settings } from '@shared/schemas/settings.ts';
@@ -13,7 +15,7 @@ import { decalCachePath } from '../install/decals.ts';
 import { canonicalCopyPath, copyPathContains, readInstallRecord } from '../install/install-record.ts';
 import { findBlockingIncompleteUhqPacks } from '../install/uhq-packages.ts';
 import { resolveEnabledModsForLaunch } from '../mods/mods-service.ts';
-import { resourcePaths } from '../resources/resource-paths.ts';
+import { bundledResourcePaths, isInfantryPlaytestLauncher, resourcePaths } from '../resources/resource-paths.ts';
 import { saveBackup } from '../saves/save-archive.ts';
 import { buildCopy } from './build-copy.ts';
 import { gameProcessRunning } from './game-process.ts';
@@ -26,6 +28,7 @@ export { gameProcessRunning } from './game-process.ts';
 interface LaunchJob {
   readonly stop: AbortController;
   readonly report: (state: LaunchState) => void;
+  readonly infantry: boolean;
   done: Promise<void>;
   copyId?: string;
 }
@@ -41,10 +44,10 @@ export function getLaunchState(): LaunchState {
   return state;
 }
 
-export function startLaunch(report: LaunchJob['report']): LaunchState {
+export function startLaunch(report: LaunchJob['report'], infantry = false): LaunchState {
   const previous = active;
   if (previous && state.phase !== 'server-running') throw new AppError('launch_busy');
-  const job: LaunchJob = { stop: new AbortController(), report, done: Promise.resolve() };
+  const job: LaunchJob = { stop: new AbortController(), report, infantry, done: Promise.resolve() };
   active = job;
   previous?.stop.abort();
   update(job, { phase: 'checking' });
@@ -102,7 +105,11 @@ export async function openServerStatus(): Promise<void> {
 
 function update(job: LaunchJob, next: LaunchState): void {
   if (active !== job) return;
-  state = job.copyId ? { ...next, copyId: job.copyId } : next;
+  state = {
+    ...next,
+    ...(job.copyId ? { copyId: job.copyId } : {}),
+    ...(job.infantry && next.phase !== 'ready' ? { infantry: true } : {}),
+  };
   job.report(state);
 }
 
@@ -114,7 +121,7 @@ async function launch(job: LaunchJob): Promise<void> {
   job.copyId = record.id;
   const plan = await planLaunch(job, record, settings);
   if (plan === null) return;
-  const { lab, copyPath, stockPath, dataPath, port, modsDir, enabledModIds } = plan;
+  const { lab, copyPath, stockPath, dataPath, port, modsDir, enabledModIds, kivuPlaytestUserId } = plan;
   await buildForLaunch(job, record, plan, settings);
 
   const publish = (phase: LaunchState['phase'], gameExit?: GameExit): void => {
@@ -136,7 +143,7 @@ async function launch(job: LaunchJob): Promise<void> {
     settings,
     signal,
     publish,
-    { modsDir, enabledModIds },
+    { modsDir, enabledModIds, kivuPlaytestUserId },
   );
   update(job, { phase: 'game-exited', gameExit });
 }
@@ -150,11 +157,13 @@ interface LaunchPlan {
   readonly port: number;
   readonly modsDir: string;
   readonly enabledModIds: readonly string[];
+  readonly kivuPlaytestUserId: string | undefined;
+  readonly resources: ReturnType<typeof resourcePaths>;
 }
 
 async function planLaunch(job: LaunchJob, record: InstallRecord, settings: Settings): Promise<LaunchPlan | null> {
   const signal = job.stop.signal;
-  const useLab = !app.isPackaged && settings.developerMode;
+  const useLab = !job.infantry && !app.isPackaged && settings.developerMode;
   if (useLab && (isInSteamLibrary(record.copyPath) || isInSteamLibrary(await canonicalCopyPath(record.copyPath)))) {
     throw new AppError('launch_copy_in_steam');
   }
@@ -166,6 +175,9 @@ async function planLaunch(job: LaunchJob, record: InstallRecord, settings: Setti
     );
     update(job, { phase: 'version-changed', actualVersion: currentVersion });
     return null;
+  }
+  if (job.infantry && currentVersion !== INFANTRY_PLAYTEST_GAME_VERSION) {
+    throw new AppError('launch_infantry_version', { version: INFANTRY_PLAYTEST_GAME_VERSION });
   }
 
   const lab = useLab ? await readInstalledLab() : null;
@@ -204,10 +216,40 @@ async function planLaunch(job: LaunchJob, record: InstallRecord, settings: Setti
     console.warn(`[launch] incomplete optional UHQ pack(s) detected in ${copyPath}: ${incompleteUhq.join(', ')}`);
     throw new AppError('launch_incomplete_uhq_packs', { packs: incompleteUhq.join(', ') });
   }
-  const { modsDir, enabledMods } = await resolveEnabledModsForLaunch(dataPath, copyVersion);
+  const resources = job.infantry ? bundledResourcePaths() : resourcePaths();
+  const { modsDir, enabledMods } = job.infantry
+    ? resolveInfantryPlaytestMod(resources.playtestMods, copyVersion)
+    : await resolveEnabledModsForLaunch(dataPath, copyVersion);
   const enabledModIds = enabledMods.map((mod) => mod.manifest.id);
+  const kivuPlaytestUserId = job.infantry && isInfantryPlaytestLauncher()
+    ? selectedKivuPlaytestAccount(record, copyPath, dataPath) : undefined;
   const port = await selectPort(requestedPort);
-  return { lab, copyPath, stockPath, dataPath, steamLibraryConfirmed, port, modsDir, enabledModIds };
+  return { lab, copyPath, stockPath, dataPath, steamLibraryConfirmed, port, modsDir, enabledModIds, resources, kivuPlaytestUserId };
+}
+
+function selectedKivuPlaytestAccount(record: InstallRecord, copyPath: string, dataPath: string): string {
+  const root = resolve(dirname(process.execPath), '..');
+  if (relative(join(root, 'game'), copyPath) !== '' || relative(join(root, 'data'), dataPath) !== '') {
+    throw new AppError('launch_infantry_test_location');
+  }
+  const store = new AccountStore(dataPath);
+  const accounts = store.all();
+  const selected = (record.currentSaveId ? store.byUserId(record.currentSaveId) : undefined)
+    ?? (accounts.length === 1 ? accounts[0] : undefined);
+  if (!selected) throw new AppError('launch_infantry_test_account');
+  return selected.userId;
+}
+
+function resolveInfantryPlaytestMod(modsDir: string, gameVersion: string) {
+  const id = INFANTRY_PLAYTEST_MOD_ID;
+  const { mods } = discoverMods(modsDir);
+  const included = mods.filter((mod) => mod.manifest.id === id);
+  const resolved = resolveModLoadOrder(included, { order: [id], enabled: { [id]: true } }, gameVersion);
+  if (resolved.hasBlockingErrors || resolved.enabledMods.length !== 1 ||
+      resolved.issues.some(({ kind }) => kind === 'game-version-mismatch' || kind === 'api-version-mismatch')) {
+    throw new AppError('launch_infantry_mod_missing');
+  }
+  return { modsDir, enabledMods: resolved.enabledMods };
 }
 
 async function buildForLaunch(job: LaunchJob, record: InstallRecord, plan: LaunchPlan, settings: Settings): Promise<void> {
@@ -230,7 +272,7 @@ async function buildForLaunch(job: LaunchJob, record: InstallRecord, plan: Launc
     dataPath,
     port,
     steamLibraryConfirmed,
-    ...resourcePaths(),
+    ...plan.resources,
     ...(record.decalCacheId ? { decalCache: decalCachePath(lab ? record.dataPath : dataPath, record.decalCacheId) } : {}),
     hookLogging: settings.loggingEnabled,
     acceptedUnavailable: record.unavailablePatches.map(({ patchId }) => patchId),

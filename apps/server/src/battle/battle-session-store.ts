@@ -17,6 +17,8 @@ export interface BattleSession {
   readonly economicName: string;
   readonly difficulty: ModeDifficulty;
   readonly requiredClass: UnitClass;
+  readonly providedUnit?: string;
+  readonly practiceUnits?: ReadonlySet<string>;
   /** A random battle (the mode's displayType random_battle), as opposed to an event. */
   readonly randomBattle: boolean;
   readonly missionName: string;
@@ -36,6 +38,8 @@ export interface NewBattleSession {
   readonly economicName: string;
   readonly difficulty: ModeDifficulty;
   readonly requiredClass: UnitClass;
+  readonly providedUnit?: string;
+  readonly practiceUnits?: ReadonlySet<string>;
   readonly randomBattle: boolean;
   readonly missionName: string;
   readonly missionPath: string;
