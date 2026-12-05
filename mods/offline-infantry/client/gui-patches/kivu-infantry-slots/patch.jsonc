@@ -1,0 +1,19 @@
+// Render the Kivu mission's supplied soldiers in its respawn slot bar.
+// Why the client: the slot bar separately checks ownership and hides locked slots.
+// Without it: the supplied soldiers can be skipped even though they are in the session roster.
+{
+  "id": "offline-infantry/kivu-infantry-slots",
+  "title": "Show supplied soldiers in the Kivu respawn slot bar",
+  "features": ["Offline Infantry"],
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "scripts/slotbar/slotbarwidget.nut",
+      "edits": [
+        { "find": "find-supplied-status.nut", "replace": "replace-supplied-status.nut" },
+        { "find": "find-owned-status.nut", "replace": "replace-owned-status.nut" },
+        { "find": "find-visibility.nut", "replace": "replace-visibility.nut" }
+      ]
+    }
+  ]
+}

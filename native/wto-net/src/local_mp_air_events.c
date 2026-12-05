@@ -270,6 +270,19 @@ static void __fastcall hook_mpi_sendto(void *message, uint8_t recipient)
     g_respawn_unit = unit;
 }
 
+int local_mp_dispatch_respawn_request(uint8_t *unit, const void *request)
+{
+    uint8_t *previous;
+
+    if (!g_air_events_active || !local_mp_is_host())
+        return 0;
+    previous = g_respawn_unit;
+    g_respawn_unit = unit;
+    ((UnitOnEventFn)g_lmp.unit_on_event)(unit, request, NULL, NULL);
+    g_respawn_unit = previous;
+    return 1;
+}
+
 void local_mp_credit_air_event_kill(uint8_t *player, int aircraft_victim)
 {
     const uint8_t *gameplay, *rules, *progress;

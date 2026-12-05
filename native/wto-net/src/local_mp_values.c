@@ -168,6 +168,12 @@ static const LmpValueSpec SPECS[] = {
     A(KIVU, "kivu_destroy_entity", kivu_destroy_entity),
     A(KIVU, "kivu_cleanup_call.manager", kivu_entity_manager),
     O(KIVU, "kivu_unit_id_word.offset", kivu_unit_uid),
+    O(KIVU, "kivu_desc_owner.player_id", kivu_desc_player_id),
+    O(KIVU, "kivu_desc_owner.owned", kivu_desc_owned),
+    O(KIVU, "kivu_desc_owner.type", kivu_desc_type),
+    O(KIVU, "kivu_delayed_flags.field", kivu_unit_flags),
+    O(KIVU, "kivu_delayed_flags.mask", kivu_unit_delayed_mask),
+    A(KIVU, "kivu_respawn_request.vtable", kivu_respawn_request_vtable),
 
     A(DAMAGE_NOTICES, "barrel_damage", barrel_damage), O(DAMAGE_NOTICES, "barrel_damage.unit", barrel_unit_ref),
     A(DAMAGE_NOTICES, "barrel_damage_notice.deliver", barrel_notice_deliver),

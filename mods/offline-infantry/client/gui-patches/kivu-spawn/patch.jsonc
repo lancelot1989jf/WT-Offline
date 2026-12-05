@@ -15,7 +15,9 @@
         { "find": "find-autostart.nut", "replace": "replace-autostart.nut" },
         { "find": "find-deploy-state.nut", "replace": "replace-deploy-state.nut" },
         { "find": "find-deploy.nut", "replace": "replace-deploy.nut" },
-        { "find": "find-deploy-event.nut", "replace": "replace-deploy-event.nut" }
+        { "find": "find-deploy-event.nut", "replace": "replace-deploy-event.nut" },
+        { "find": "find-first-unit.nut", "replace": "replace-first-unit.nut" },
+        { "find": "find-slotbar-params.nut", "replace": "replace-slotbar-params.nut" }
       ]
     }
   ]

@@ -1,9 +1,10 @@
-// Optional native bridge for the isolated Kivu playtest. All sites below were
-// checked against the original 2.61.0.58 aces.exe.
+// Deploy the player and the infantry bots in the isolated Kivu playtest.
+// Why the client: LocalMP creates a delayed soldier but does not finish the stock squad spawn.
+// Without it: the soldier can disappear before the player or AI can enter the battle.
 {
   "module": "local_mp_kivu",
   "features": ["Offline Infantry"],
-  "requires": ["local_mp_core", "local_mp_players", "local_mp_loadout", "local_mp_awards", "local_mp_support"],
+  "requires": ["local_mp_core", "local_mp_players", "local_mp_loadout", "local_mp_awards", "local_mp_support", "local_mp_air_events"],
   "sites": {
     // create_unit_entity(outEid, unique description, callback).
     "kivu_create_unit": {
@@ -109,6 +110,62 @@
           }
         }
       ]
+    },
+    // One of the 2.61.0.58 instantiations of the unit creation callback. Keep the
+    // log string's displacement to identify this copy; the other copies use the
+    // same description layout.
+    "kivu_begin_unit_creation": {
+      "variants": [{
+        "written_for": "2.61.0.58",
+        "locate": {
+          "method": "signature",
+          "pattern": "48 8d 15 7b ba 91 06 4c 8d 44 24 40 b9 03 00 00 00 41 b9 0d 00 00 00 e8 ?? ?? ?? ?? 4c 89 f9 31 d2"
+        }
+      }]
+    },
+    // The "begin unit creation" log reads type, pid and owned from the description.
+    "kivu_desc_owner": {
+      "variants": [{
+        "written_for": "2.61.0.58",
+        "locate": {
+          "method": "within",
+          "in": "kivu_begin_unit_creation",
+          "pattern": "8b 17 45 0f b7 47 ?? 4d 63 0f 45 0f b6 57 11 45 8b 5f 04 4d 63 77 ?? 45 0f b6 67 ?? 4c 8b 6f 78",
+          "captures": {
+            "type": { "type": "u8", "offset": 6 },
+            "player_id": { "type": "u8", "offset": 22 },
+            "owned": { "type": "u8", "offset": 27 }
+          }
+        }
+      }]
+    },
+    // Unit::setDelayed's status log reads the current delayed flag from a Unit.
+    "kivu_delayed_flags": {
+      "variants": [{
+        "written_for": "2.61.0.58",
+        "locate": {
+          "method": "signature",
+          "pattern": "8b 8e ?? ?? ?? ?? 31 c0 f7 c1 ?? ?? ?? ?? 0f 95 c0 8b 8e ?? ?? ?? ?? f6 c1 10 75 ?? 48 8b 8e ?? ?? ?? ??",
+          "captures": {
+            "field": { "type": "u32", "offset": 2 },
+            "mask": { "type": "u32", "offset": 10 }
+          }
+        }
+      }]
+    },
+    // App::doRespawnPlayer initializes the typed request before filling the base and position.
+    "kivu_respawn_request": {
+      "variants": [{
+        "written_for": "2.61.0.58",
+        "locate": {
+          "method": "within",
+          "in": "do_respawn_player",
+          "pattern": "48 8d 05 ?? ?? ?? ?? 48 89 44 24 20 40 88 bc 24 f0 00 00 00 89 b4 24 f4 00 00 00 f3 0f 11 b4 24 f8 00 00 00",
+          "captures": {
+            "vtable": { "type": "rel32", "offset": 3 }
+          }
+        }
+      }]
     }
   }
 }

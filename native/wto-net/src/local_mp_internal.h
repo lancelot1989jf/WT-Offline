@@ -72,6 +72,7 @@ void *local_mp_kivu_prepare(uint8_t *mplayer, const char *name, int32_t slot_id,
 void local_mp_kivu_update(uint8_t *gui_state, uint8_t *mplayer, LmpDoRespawnFn respawn);
 int local_mp_kivu_request_spawn(void);
 void local_mp_kivu_reset(void);
+int local_mp_dispatch_respawn_request(uint8_t *unit, const void *request);
 
 /* Local player events sent to the GUI scripts (local_mp_awards.c). */
 void local_mp_report_award_event(const LocalMpAwardEvent *ev);

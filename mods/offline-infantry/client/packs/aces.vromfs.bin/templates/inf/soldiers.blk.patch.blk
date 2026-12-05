@@ -2,3 +2,8 @@ wto_kivu_single_soldier {
   _use:t = "player_human_unit"
   unit_crew__canBeLeader:b = yes
 }
+
+wto_kivu_single_bot {
+  unit_crew__canBeLeader:b = yes
+  beh_tree__enabled:b = yes
+}

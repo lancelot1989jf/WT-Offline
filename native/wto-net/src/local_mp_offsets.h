@@ -185,6 +185,7 @@
  * gameplay/MPlayer killstreak fields (local_mp_air_events.c). */
 #define LMP_MPI_MSG_OFF_OBJ             0x08u
 #define LMP_MPI_MSG_OFF_ID              0x20u
+#define LMP_MPI_MSG_UNIT_RESPAWN_REQUEST 0xf02fu
 #define LMP_MPI_MSG_UNIT_RESPAWN        0xf030u
 /* Unit::onEvent switch case for the decoded projectile feedback sent to the HUD. */
 #define LMP_MPI_MSG_HIT_FEEDBACK        0xf0c2u
