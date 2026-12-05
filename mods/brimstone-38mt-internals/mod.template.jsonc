@@ -5,11 +5,11 @@
     "zh-CN": "硫磺石 · Kh-38MT 工作机制",
     "en": "Brimstone with Kh-38MT Internals"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Codex",
   "description": {
-    "zh-CN": "为共用硫磺石弹药套用 Kh-38MT 的制导、推进和毁伤配置，保留原版硫磺石的模型、弹药名称和弹体质量。",
-    "en": "Uses the stock Kh-38MT guidance, propulsion and damage configuration with the original Brimstone model, ammunition name and projectile mass."
+    "zh-CN": "保留硫磺石的模型、名称和弹体质量，沿用 Kh-38MT 的制导、飞行控制与毁伤配置，并按每段起始质量对齐原版 Kh-38MT 的游戏内推力质量比。",
+    "en": "Uses the Kh-38MT guidance, flight controls and damage configuration. Each stage matches the stock Kh-38MT in-game thrust-to-mass ratio at ignition with Brimstone's original projectile mass."
   },
   "api_version": "0.1-experimental",
   "game_versions": ["2.61.0.58"],

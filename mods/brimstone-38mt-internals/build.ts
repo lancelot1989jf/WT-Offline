@@ -20,6 +20,17 @@ function useStockParams(target: BlkBlock, stock: BlkBlock, names: ReadonlySet<st
   ];
 }
 
+function matchStageThrust(rocket: BlkBlock, stock: BlkBlock, forceName: string, startMassName: string): void {
+  const force = findParam(rocket, forceName)?.value;
+  const donorMass = findParam(rocket, startMassName)?.value;
+  const brimstoneMass = findParam(stock, startMassName)?.value;
+  if (force?.type !== 'real' || donorMass?.type !== 'real' || brimstoneMass?.type !== 'real'
+      || donorMass.value <= 0 || brimstoneMass.value <= 0) {
+    throw new Error(`Invalid stock values for ${forceName} and ${startMassName}.`);
+  }
+  setParam(rocket, forceName, { type: 'real', value: force.value * brimstoneMass.value / donorMass.value });
+}
+
 function buildProjectile(stockPack: Uint8Array): Uint8Array {
   const archive = readArchive(stockPack);
   const dictionaryPath = [...archive.files.keys()].find((path) => path.endsWith('.dict'));
@@ -33,6 +44,9 @@ function buildProjectile(stockPack: Uint8Array): Uint8Array {
   const burnout = stockRocket && findParam(stockRocket, 'massEnd');
   if (!stockRocket || !rocket || !burnout) throw new Error('Stock projectile or burnout mass field is missing.');
 
+  // Match the stock in-game thrust-to-mass ratio at the start of each stage.
+  matchStageThrust(rocket, stockRocket, 'force', 'mass');
+  matchStageThrust(rocket, stockRocket, 'force1', 'massEnd');
   useStockParams(kh38mt, brimstone, PRESENTATION);
   useStockParams(rocket, stockRocket, NAME_AND_MASS);
   // The second propulsion stage also requires a burnout mass.
