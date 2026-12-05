@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseJsonc } from '@wto/jsonc';
-import { MOD_FORMAT_VERSION, type LocalizedText, type ModManifest, type ModServerConfig } from './types.ts';
+import { MOD_FORMAT_VERSION, type LocalizedText, type ModManifest, type ModServerConfig, type ModTechTreeInsertion } from './types.ts';
 
 export const MOD_MANIFEST_FILE = 'mod.jsonc';
 
@@ -22,9 +22,11 @@ const ALLOWED_ROOT_KEYS = new Set([
   'conflicts',
   'load_after',
   'load_before',
+  'tech_tree_insertions',
   'server',
 ]);
 const ALLOWED_SERVER_KEYS = new Set(['entry', 'tuning']);
+const TECH_TREE_INSERTION_KEYS = new Set(['vehicle', 'after', 'before']);
 
 export class ModManifestError extends Error {
   override name = 'ModManifestError';
@@ -62,6 +64,7 @@ export function parseModManifest(raw: unknown, where = MOD_MANIFEST_FILE): ModMa
   const conflicts = optionalIdList(obj.conflicts, `${where} "conflicts"`, id);
   const loadAfter = optionalIdList(obj.load_after, `${where} "load_after"`, id);
   const loadBefore = optionalIdList(obj.load_before, `${where} "load_before"`, id);
+  const techTreeInsertions = parseTechTreeInsertions(obj.tech_tree_insertions, `${where} "tech_tree_insertions"`);
   const server = obj.server === undefined ? undefined : parseServerConfig(obj.server, `${where} "server"`);
 
   return {
@@ -77,8 +80,29 @@ export function parseModManifest(raw: unknown, where = MOD_MANIFEST_FILE): ModMa
     conflicts,
     loadAfter,
     loadBefore,
+    ...(techTreeInsertions.length > 0 ? { techTreeInsertions } : {}),
     ...(server !== undefined ? { server } : {}),
   };
+}
+
+function parseTechTreeInsertions(raw: unknown, where: string): ModTechTreeInsertion[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new ModManifestError(`${where}: expected an array`);
+  const seen = new Set<string>();
+  return raw.map((item, index) => {
+    const location = `${where}[${index}]`;
+    const value = expectObject(item, location);
+    rejectUnknownKeys(value, TECH_TREE_INSERTION_KEYS, location);
+    const vehicle = expectString(value.vehicle, `${location}.vehicle`);
+    const after = expectString(value.after, `${location}.after`);
+    const before = expectString(value.before, `${location}.before`);
+    if (new Set([vehicle, after, before]).size !== 3) {
+      throw new ModManifestError(`${location}: vehicle, after, and before must be different vehicles`);
+    }
+    if (seen.has(vehicle)) throw new ModManifestError(`${location}: duplicate insertion for "${vehicle}"`);
+    seen.add(vehicle);
+    return { vehicle, after, before };
+  });
 }
 
 function parseServerConfig(raw: unknown, where: string): ModServerConfig {

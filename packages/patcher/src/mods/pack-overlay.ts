@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { decodeBlk, encodeBlk, isBinaryBlk, parseBlkText, parseSharedNameMap } from '@wto/blk';
+import { decodeBlk, encodeBlk, isBinaryBlk, parseBlkText, parseSharedNameMap, type SharedNameContext } from '@wto/blk';
 import {
   applyBlkPatch,
   applyBlkTextPatch,
@@ -18,6 +18,8 @@ import {
   type ModdableClientPack,
 } from '@wto/mods';
 import { getFile, NAME_MAP_PATH, putFile, readArchive, writeArchive, type Archive } from '@wto/vromfs';
+import { composeTechTreeInsertions, VEHICLE_ECONOMY_PATH } from '../tech-tree/compose-insertions.ts';
+import { SHOP_PATH } from '../tech-tree/reveal-hidden-vehicles.ts';
 
 export interface PackOverlayReport {
   readonly pack: ModdableClientPack;
@@ -35,7 +37,10 @@ export function applyModPackOverlays(
       ops: mod.content.packOperations.filter((op) => op.pack === packName),
     }))
     .filter((entry) => entry.ops.length > 0);
-  const totalOps = relevantMods.reduce((sum, entry) => sum + entry.ops.length, 0);
+  const insertions = packName === 'char.vromfs.bin'
+    ? mods.flatMap(({ manifest }) => (manifest.techTreeInsertions ?? []).map((entry) => ({ ...entry, modId: manifest.id })))
+    : [];
+  const totalOps = relevantMods.reduce((sum, entry) => sum + entry.ops.length, insertions.length);
   if (totalOps === 0) {
     return { pack: basePack, report: { pack: packName, operationsApplied: 0 } };
   }
@@ -74,10 +79,7 @@ export function applyModPackOverlays(
           if (!resolvedPath) {
             throw new Error(`${where}: target BLK "${op.targetPath}" not found in ${packName}`);
           }
-          const raw = getFile(archive, resolvedPath);
-          const root = isBinaryBlk(raw)
-            ? decodeBlk(raw, { names, dictionary })
-            : parseBlkText(Buffer.from(raw).toString('utf8'));
+          const root = readOverlayBlk(archive, resolvedPath, { names, dictionary });
           const patchText = readFileSync(sourcePath, 'utf8');
           if (op.sourceRelativePath.toLowerCase().endsWith('.patch.blk')) {
             applyBlkTextPatch(root, patchText, {
@@ -123,10 +125,23 @@ export function applyModPackOverlays(
     }
   }
 
+  if (insertions.length > 0) {
+    const shop = readOverlayBlk(archive, SHOP_PATH, { names, dictionary });
+    const economy = readOverlayBlk(archive, VEHICLE_ECONOMY_PATH, { names, dictionary });
+    composeTechTreeInsertions(shop, economy, insertions);
+    putFile(archive, SHOP_PATH, encodeBlk(shop));
+    putFile(archive, VEHICLE_ECONOMY_PATH, encodeBlk(economy));
+  }
+
   return {
     pack: writeArchive(archive),
     report: { pack: packName, operationsApplied: totalOps },
   };
+}
+
+function readOverlayBlk(archive: Archive, path: string, shared: SharedNameContext) {
+  const raw = getFile(archive, path);
+  return isBinaryBlk(raw) ? decodeBlk(raw, shared) : parseBlkText(Buffer.from(raw).toString('utf8'));
 }
 
 function createArchiveIncludeResolver(params: {

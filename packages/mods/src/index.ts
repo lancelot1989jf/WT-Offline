@@ -22,6 +22,7 @@ export {
   type ModPreset,
   type ModRiskBadge,
   type ModServerConfig,
+  type ModTechTreeInsertion,
   type ModdableClientPack,
   type PackFileAction,
   type ResolvedModLoadOrder,
