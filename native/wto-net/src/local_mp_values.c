@@ -41,6 +41,7 @@ typedef struct LmpValueSpec {
 #define ZONES "local_mp_zones"
 #define NUKE "local_mp_nuke"
 #define SUPPORT "local_mp_support"
+#define KIVU "local_mp_kivu"
 #define DAMAGE_NOTICES "local_mp_damage_notifications"
 #define HIT_FEEDBACK "local_mp_hit_feedback"
 #define AIR_EVENTS "local_mp_air_events"
@@ -158,6 +159,15 @@ static const LmpValueSpec SPECS[] = {
 
     A(SUPPORT, "set_controlled_unit", set_controlled_unit), O(SUPPORT, "mplayer_support_unit.eid", mp_support_unit_eid),
     O(SUPPORT, "mplayer_support_unit.unit", mp_support_unit_ptr),
+
+    A(KIVU, "kivu_create_unit", kivu_create_unit),
+    A(KIVU, "kivu_template_from_desc", kivu_template_from_desc),
+    A(KIVU, "kivu_compose_template", kivu_compose_template),
+    A(KIVU, "kivu_create_reserve", kivu_create_reserve),
+    A(KIVU, "kivu_set_owned", kivu_set_owned),
+    A(KIVU, "kivu_destroy_entity", kivu_destroy_entity),
+    A(KIVU, "kivu_cleanup_call.manager", kivu_entity_manager),
+    O(KIVU, "kivu_unit_id_word.offset", kivu_unit_uid),
 
     A(DAMAGE_NOTICES, "barrel_damage", barrel_damage), O(DAMAGE_NOTICES, "barrel_damage.unit", barrel_unit_ref),
     A(DAMAGE_NOTICES, "barrel_damage_notice.deliver", barrel_notice_deliver),

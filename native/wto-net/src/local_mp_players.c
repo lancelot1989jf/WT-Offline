@@ -13,15 +13,18 @@
 
 typedef void (__fastcall *GuiStateUpdateFn)(uint8_t *gui_state_obj, float dt);
 typedef void (__fastcall *MPlayerInitFromMatchingFn)(uint8_t *mplayer, uint8_t *info, uint64_t uid);
-typedef int64_t (__fastcall *DoRespawnPlayerFn)(void *app);
 typedef uint8_t (__fastcall *IsSlotReadyAtHostFn)(int32_t slot_id, const char *unit_name, uint8_t debug);
 
 static GuiStateUpdateFn orig_gui_state_update;
 static MPlayerInitFromMatchingFn orig_mplayer_init_matching;
-static DoRespawnPlayerFn orig_do_respawn;
+static LmpDoRespawnFn orig_do_respawn;
 static IsSlotReadyAtHostFn orig_is_slot_ready_at_host;
 
-static int g_accept_pending = 0;
+/* The stock changeAircraftErrConsts module defines acceptance as 0. */
+#define CHANGE_RESULT_NONE (-1)
+#define CHANGE_RESULT_ACCEPT 0
+
+static int32_t g_pending_change_result = CHANGE_RESULT_NONE;
 static int g_respawn_dispatched = 0;
 static int32_t g_pending_slot_id = -1;
 static int32_t g_pending_spare_type = -1;
@@ -38,7 +41,24 @@ static void clear_pending_spawn(void)
     g_pending_backup[0] = '\0';
 }
 
-void local_mp_players_queue_spawn(int32_t slot_id, int32_t spare_type, int32_t base_id, const char *backup, int is_silent)
+static void clear_pending_change(void)
+{
+    g_pending_change_result = CHANGE_RESULT_NONE;
+}
+
+void local_mp_players_reject_spawn(int32_t reason)
+{
+    uint8_t *player = g_local_mp_mplayer ? *g_local_mp_mplayer : NULL;
+
+    clear_pending_spawn();
+    clear_pending_change();
+    g_pending_change_result = reason;
+    if (player != NULL && player[LMP_MP_OFF_GUI_STATE] != LMP_GUI_STATE_PILOT_CONTROL)
+        g_lmp_set_player_gui_state((int32_t)player[LMP_MP_OFF_PID], LMP_GUI_STATE_CA_SELECT);
+}
+
+void local_mp_players_queue_spawn(int32_t slot_id, int32_t spare_type, int32_t base_id, const char *backup,
+    int is_silent)
 {
     if (!is_silent || g_pending_slot_id < 0) {
         size_t length = backup ? strlen(backup) : 0;
@@ -53,7 +73,7 @@ void local_mp_players_queue_spawn(int32_t slot_id, int32_t spare_type, int32_t b
     }
     if (!is_silent)
         g_respawn_dispatched = 0;
-    g_accept_pending = 1;
+    g_pending_change_result = CHANGE_RESULT_ACCEPT;
 }
 
 static void bind_ai_mplayer_units(void)
@@ -129,7 +149,8 @@ static void __fastcall hook_mplayer_init_from_matching(uint8_t *mplayer, uint8_t
             *(int32_t *)(info + LMP_MATCH_INFO_OFF_SQUAD_ID) = 1;
         local_mp_events_reset();
         local_mp_zones_reset();
-        g_accept_pending = 0;
+        local_mp_kivu_reset();
+        clear_pending_change();
         clear_pending_spawn();
         log_line("local_mp: initialized local player team=%d squad=%d",
             (int)(*(int32_t *)(info + LMP_MATCH_INFO_OFF_TEAM)),
@@ -182,6 +203,38 @@ static void finish_pending_spawn(uint8_t *mplayer)
     clear_pending_spawn();
 }
 
+void local_mp_players_confirm_kivu_spawn(int32_t slot_id, int32_t spare_type, int32_t base_id,
+    const char *backup, uint8_t *mplayer)
+{
+    local_mp_players_queue_spawn(slot_id, spare_type, base_id, backup, 0);
+    clear_pending_change();
+    g_respawn_dispatched = 1;
+    finish_pending_spawn(mplayer);
+}
+
+static void deliver_change_result(uint8_t *gui_state_obj, const uint8_t *mplayer)
+{
+    uint8_t *econ_state;
+    int32_t result;
+
+    if (g_pending_change_result == CHANGE_RESULT_NONE)
+        return;
+    econ_state = local_mp_econ_state();
+    if (g_pending_change_result == CHANGE_RESULT_ACCEPT) {
+        if (gui_state_obj != NULL && econ_state != NULL && mplayer != NULL &&
+            mplayer[LMP_MP_OFF_GUI_STATE] == LMP_GUI_STATE_CA_READY &&
+            *(int32_t *)gui_state_obj == LMP_GUI_STATE_CA_READY) {
+            *(float *)(gui_state_obj + 0x10) = 0.0f;
+        } else
+            return;
+    }
+    if (econ_state == NULL)
+        return;
+    result = g_pending_change_result;
+    clear_pending_change();
+    g_lmp_aircraft_change_result(econ_state, result);
+}
+
 static void __fastcall hook_gui_state_update(uint8_t *gui_state_obj, float dt)
 {
     uint8_t *mplayer;
@@ -190,7 +243,8 @@ static void __fastcall hook_gui_state_update(uint8_t *gui_state_obj, float dt)
     local_mp_ground_ai_update(dt);
 
     if (!local_mp_is_host()) {
-        g_accept_pending = 0;
+        local_mp_kivu_reset();
+        clear_pending_change();
         clear_pending_spawn();
         return;
     }
@@ -199,25 +253,21 @@ static void __fastcall hook_gui_state_update(uint8_t *gui_state_obj, float dt)
     mplayer = g_local_mp_mplayer ? *g_local_mp_mplayer : NULL;
     finish_pending_spawn(mplayer);
 
-    if (g_accept_pending && gui_state_obj != NULL) {
-        uint8_t *econ_state = local_mp_econ_state();
-        if (mplayer != NULL && econ_state != NULL &&
-            mplayer[LMP_MP_OFF_GUI_STATE] == LMP_GUI_STATE_CA_READY &&
-            *(int32_t *)gui_state_obj == LMP_GUI_STATE_CA_READY) {
-            g_accept_pending = 0;
-            *(float *)(gui_state_obj + 0x10) = 0.0f;
-            g_lmp_aircraft_change_result(econ_state, 0);
-        }
-    }
+    deliver_change_result(gui_state_obj, mplayer);
+    local_mp_kivu_update(gui_state_obj, mplayer, orig_do_respawn);
 }
 
-static int64_t __fastcall hook_do_respawn_player(void *app)
+static uint8_t __fastcall hook_do_respawn_player(void *app)
 {
     uint8_t *mplayer;
-    int64_t result;
+    uint8_t result;
+    int kivu_result;
 
     if (!local_mp_is_host())
         return orig_do_respawn(app);
+    kivu_result = local_mp_kivu_request_spawn();
+    if (kivu_result >= 0)
+        return (uint8_t)kivu_result;
 
     mplayer = g_local_mp_mplayer ? *g_local_mp_mplayer : NULL;
     if (mplayer != NULL && mplayer[LMP_MP_OFF_GUI_STATE] != LMP_GUI_STATE_PILOT_CONTROL)

@@ -1,0 +1,1 @@
+let RespawnHandler = class (MPStatistics) {

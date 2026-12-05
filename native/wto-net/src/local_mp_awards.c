@@ -144,6 +144,24 @@ void local_mp_report_backup_spawn(const char *unit_name, int32_t slot_id, const 
     fn_blk_dtor(blk);
 }
 
+int local_mp_kivu_gui_ready(void)
+{
+    return fn_hud_notify_script != NULL && g_game_save_data != NULL && *g_game_save_data != NULL;
+}
+
+void local_mp_report_kivu_spawn(int success, int restored)
+{
+    __declspec(align(16)) uint8_t blk[LMP_BLK_SIZE] = { 0 };
+
+    if (!local_mp_kivu_gui_ready())
+        return;
+    fn_blk_ctor(blk);
+    blk_set_int(blk, "success", success);
+    blk_set_int(blk, "restored", restored);
+    fn_hud_notify_script(*g_game_save_data + LMP_GSD_OFF_HUD_QUEUE, "wtoLocalMpKivuSpawn", blk);
+    fn_blk_dtor(blk);
+}
+
 int install_local_mp_award_hooks(void)
 {
     g_game_save_data = (uint8_t **)g_lmp.game_save_data;

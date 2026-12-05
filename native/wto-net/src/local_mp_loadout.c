@@ -101,6 +101,22 @@ static int parse_spawn_metadata_blk(const void *mods_blk, uint8_t *refl)
     return silent_str != NULL && strcmp(silent_str, "1") == 0;
 }
 
+/* The Kivu GUI passes the current build's ERR_REJECT_AIRCRAFT_NOT_READY. */
+static int32_t kivu_spawn_reject_reason(const void *mods_blk)
+{
+    const char *encoded;
+    char *end;
+    long reason;
+
+    if (mods_blk == NULL || g_lmp_datablock_get_str == NULL)
+        return 0;
+    encoded = g_lmp_datablock_get_str(mods_blk, "wtoKivuSpawnReject", "");
+    if (encoded == NULL || encoded[0] == '\0')
+        return 0;
+    reason = strtol(encoded, &end, 10);
+    return end != encoded && *end == '\0' && reason > 0 && reason <= UINT8_MAX ? (int32_t)reason : 0;
+}
+
 static void populate_cosmetics(
     uint8_t *refl, uint8_t *econ_state, const char *unit_name, const char *skin_name, const char *custom_skin
 )
@@ -121,7 +137,7 @@ static void populate_cosmetics(
         fn_datablock_set_from(refl + LMP_REFL_OFF_ATTACHABLES_BLK, att_blk, NULL);
 }
 
-static void apply_mplayer_spawn_base(uint8_t *mplayer, int32_t req_base_id)
+void local_mp_apply_spawn_base(uint8_t *mplayer, int32_t req_base_id)
 {
     *(int32_t *)(mplayer + LMP_MP_OFF_RESP_BASE_ID) = req_base_id;
     *(int32_t *)(mplayer + LMP_MP_OFF_SPAWN_DELAY_A) = -1;
@@ -230,8 +246,11 @@ static void __fastcall hook_sem_change_aircraft_send(
     uint8_t *hero, *mplayer, *econ_state, *req;
     const void *bullets_begin, *bullets_end;
     int32_t req_slot_id, req_base_id, req_spare_type;
+    int32_t reject_reason;
     int is_silent;
-    __declspec(align(16)) uint8_t refl[LMP_REFL_SIZE];
+    const char *backup;
+    __declspec(align(16)) uint8_t stock_refl[LMP_REFL_SIZE];
+    uint8_t *refl = stock_refl;
 
     if (!local_mp_is_host()) {
         orig_sem_send(self, unit_name, weapon_name, modifications_blk, skin_name, custom_preset_blk,
@@ -241,11 +260,18 @@ static void __fastcall hook_sem_change_aircraft_send(
         return;
     }
 
+    reject_reason = kivu_spawn_reject_reason(modifications_blk);
     hero = g_local_mp_hero ? *g_local_mp_hero : NULL;
     mplayer = g_local_mp_mplayer ? *g_local_mp_mplayer : (hero ? *(uint8_t **)(hero + LMP_UNIT_OFF_MPLAYER) : NULL);
     econ_state = local_mp_econ_state();
-    if (hero == NULL || mplayer == NULL || econ_state == NULL)
+    if (mplayer == NULL || econ_state == NULL || (hero == NULL && reject_reason == 0)) {
+        if (reject_reason != 0) {
+            log_line("local_mp: Kivu loadout unavailable (unit=%s hero=%d player=%d request=%d)",
+                unit_name ? unit_name : "", hero != NULL, mplayer != NULL, econ_state != NULL);
+            local_mp_players_reject_spawn(reject_reason);
+        }
         return;
+    }
 
     if (mplayer[LMP_MP_OFF_GUI_STATE] == LMP_GUI_STATE_PILOT_CONTROL &&
         parse_spawn_metadata_blk(modifications_blk, NULL)) {
@@ -259,16 +285,28 @@ static void __fastcall hook_sem_change_aircraft_send(
     req_slot_id = *(int32_t *)(req + LMP_REQ_OFF_SLOT_ID);
     req_base_id = *(int32_t *)(req + LMP_REQ_OFF_RESP_BASE_ID);
     req_spare_type = *(int32_t *)(req + LMP_REQ_OFF_SPARE_TYPE);
-    apply_mplayer_spawn_base(mplayer, req_base_id);
+    is_silent = parse_spawn_metadata_blk(modifications_blk, NULL);
+    backup = !is_silent && modifications_blk != NULL
+        ? g_lmp_datablock_get_str(modifications_blk, "wtoBackup", "") : NULL;
+    if (reject_reason != 0) {
+        refl = local_mp_kivu_prepare(mplayer, unit_name, req_slot_id, req_spare_type,
+            req_base_id, backup, reject_reason);
+        if (refl == NULL) {
+            local_mp_players_reject_spawn(reject_reason);
+            return;
+        }
+    } else {
+        local_mp_apply_spawn_base(mplayer, req_base_id);
+    }
 
-    memset(refl, 0, sizeof(refl));
+    memset(refl, 0, LMP_REFL_SIZE);
     fn_refl_ctor(refl);
     *(char **)(refl + LMP_REFL_OFF_UNIT_NAME) = local_mp_strdup(unit_name);
     *(char **)(refl + LMP_REFL_OFF_WEAPON_NAME) = local_mp_strdup(weapon_name);
     *(char **)(refl + LMP_REFL_OFF_SKIN_NAME) = local_mp_strdup(skin_name);
     *(char **)(refl + LMP_REFL_OFF_CUSTOM_SKIN) = local_mp_strdup(custom_skin);
     populate_cosmetics(refl, econ_state, unit_name, skin_name, custom_skin);
-    is_silent = parse_spawn_metadata_blk(modifications_blk, refl);
+    parse_spawn_metadata_blk(modifications_blk, refl);
     if (custom_preset_blk != NULL)
         fn_datablock_set_from(refl + LMP_REFL_OFF_CUSTOM_PRESET_BLK, custom_preset_blk, NULL);
     if (bullets_begin != NULL && bullets_end != NULL && bullets_end > bullets_begin)
@@ -280,6 +318,9 @@ static void __fastcall hook_sem_change_aircraft_send(
     refl[LMP_REFL_OFF_VERT_TARGETING] = vertical_targeting ? 1u : 0u;
     *(float *)(refl + LMP_REFL_OFF_BOMB_FUSE) = bomb_activation_time;
 
+    if (reject_reason != 0)
+        return;
+
     orig_unit_change_aircraft(hero, refl, 1);
     fn_refl_dtor(refl);
 
@@ -287,8 +328,6 @@ static void __fastcall hook_sem_change_aircraft_send(
         mplayer[LMP_MP_OFF_GUI_STATE] != LMP_GUI_STATE_CA_READY)
         g_lmp_set_player_gui_state((int32_t)mplayer[LMP_MP_OFF_PID], LMP_GUI_STATE_CA_READY);
 
-    const char *backup = !is_silent && modifications_blk != NULL
-        ? g_lmp_datablock_get_str(modifications_blk, "wtoBackup", "") : NULL;
     local_mp_players_queue_spawn(req_slot_id, req_spare_type, req_base_id, backup, is_silent);
     log_line("local_mp: configured unit='%s' weapon='%s' slot=%d silent=%d",
         unit_name ? unit_name : "", weapon_name ? weapon_name : "", (int)req_slot_id, is_silent);

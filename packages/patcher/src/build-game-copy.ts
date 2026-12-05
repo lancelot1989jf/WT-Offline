@@ -136,8 +136,10 @@ export function buildGameCopy(inputs: GameCopyInputs): GameCopyBuild {
   const stockImage = new PeImage(inputs.stock.executable);
   const customGroundDrive = groundAiActive && inputs.groundAi !== undefined && groundAiOwnsMovement(inputs.groundAi.config) &&
     inputs.groundAi.config.navigation.driveMode === 'vehicle_phys';
+  const infantryEnabled = enabledMods.some((mod) => mod.manifest.id === 'wtoffline.offline-infantry');
   const nativeDefinitions = loadNativeModules(folders.native)
-    .filter((module) => customGroundDrive || module.module !== 'local_mp_ground_ai');
+    .filter((module) => customGroundDrive || module.module !== 'local_mp_ground_ai')
+    .filter((module) => infantryEnabled || module.module !== 'local_mp_kivu');
   const native = resolveNativeModules(stockImage, nativeDefinitions);
   const core = buildCorePacks(inputs, endpoint, folders.gui, enabledMods, packOverlays);
 

@@ -2,3 +2,6 @@
 "wto/offlineInfantry/training";"Infantry Training";"步兵训练场";"步兵訓練場";"步兵训练场"
 "wto/offlineInfantry/kivu";"Offline Infantry (Kivu)";"离线步兵（Kivu）";"離線步兵（Kivu）";"离线步兵（Kivu）"
 "wto/offlineInfantry/kivuCombined";"Kivu Combined Arms (128 Slots)";"Kivu 全兵种（128 席测试）";"Kivu 全兵種（128 席測試）";"Kivu 全兵种（128 席测试）"
+"wto/offlineInfantry/spawnFailed";"The selected unit did not deploy. You can change your unit or spawn point and try again in this battle.";"所选单位未能出生。你可以在本局更换单位或出生点后重试。";"所選單位未能出生。你可以在本局更換單位或出生點後重試。";"所选单位未能出生。你可以在本局更换单位或出生点后重试。"
+"wto/offlineInfantry/spawnRestorePending";"The host could not restore deployment control. Try selecting a unit again.";"主机尚未恢复出生控制。请尝试重新选择单位。";"主機尚未恢復出生控制。請嘗試重新選擇單位。";"主机尚未恢复出生控制。请尝试重新选择单位。"
+"wto/offlineInfantry/spawnNotReady";"The local host is still preparing the battle. Try To Battle again shortly.";"本地主机仍在准备对局。请稍后再点「加入战斗」。";"本地主機仍在準備對局。請稍後再按「加入戰鬥」。";"本地主机仍在准备对局。请稍后再点「加入战斗」。"

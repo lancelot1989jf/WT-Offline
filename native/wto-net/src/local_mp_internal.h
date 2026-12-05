@@ -58,7 +58,20 @@ char *local_mp_strdup(const char *s);
 const char *local_mp_unit_name(const uint8_t *unit);
 
 /* Player state & slot tracking notifications shared with loadout module. */
-void local_mp_players_queue_spawn(int32_t slot_id, int32_t spare_type, int32_t base_id, const char *backup, int is_silent);
+void local_mp_players_queue_spawn(int32_t slot_id, int32_t spare_type, int32_t base_id, const char *backup,
+    int is_silent);
+void local_mp_players_reject_spawn(int32_t reason);
+void local_mp_players_confirm_kivu_spawn(int32_t slot_id, int32_t spare_type, int32_t base_id,
+    const char *backup, uint8_t *mplayer);
+void local_mp_apply_spawn_base(uint8_t *mplayer, int32_t base_id);
+
+/* Only the Kivu test's explicit To Battle request enters this transaction. */
+typedef uint8_t (__fastcall *LmpDoRespawnFn)(void *app);
+void *local_mp_kivu_prepare(uint8_t *mplayer, const char *name, int32_t slot_id,
+    int32_t spare_type, int32_t base_id, const char *backup, int32_t rejection);
+void local_mp_kivu_update(uint8_t *gui_state, uint8_t *mplayer, LmpDoRespawnFn respawn);
+int local_mp_kivu_request_spawn(void);
+void local_mp_kivu_reset(void);
 
 /* Local player events sent to the GUI scripts (local_mp_awards.c). */
 void local_mp_report_award_event(const LocalMpAwardEvent *ev);
@@ -66,6 +79,8 @@ void local_mp_report_capture(const char *unit_name);
 void local_mp_report_nuclear_strike(void);
 void local_mp_report_airfield_spawn(const char *unit_name, int32_t base_id);
 void local_mp_report_backup_spawn(const char *unit_name, int32_t slot_id, const char *backup);
+int local_mp_kivu_gui_ready(void);
+void local_mp_report_kivu_spawn(int success, int restored);
 
 /* A destroyed unit that is some player's mission support unit: its reference is freed once the
  * player has been given back control (local_mp_support.c). */
@@ -100,6 +115,7 @@ int local_mp_queue_hooks(const char *module, const LocalMpHookSpec *specs, size_
 /* Module hook installers, called by install_local_mp_hooks() once the module's values are loaded. */
 int install_local_mp_player_hooks(void);
 int install_local_mp_loadout_hooks(void);
+int install_local_mp_kivu_hooks(void);
 int install_local_mp_action_hooks(void);
 int install_local_mp_award_hooks(void);
 int install_local_mp_kill_hooks(void);

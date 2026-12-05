@@ -19,6 +19,7 @@
 
 #define LMP_GUI_STATE_PILOT_CONTROL     2
 #define LMP_GUI_STATE_CA_SELECT         6
+#define LMP_GUI_STATE_CA_LOADING        7
 #define LMP_GUI_STATE_CA_READY          8
 
 #define LMP_EXP_EVENT_CAPTURE_ZONE      2u

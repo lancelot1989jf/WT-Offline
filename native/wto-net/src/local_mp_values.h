@@ -79,6 +79,11 @@ typedef struct LmpValues {
     uint8_t *set_controlled_unit;
     size_t mp_support_unit_eid, mp_support_unit_ptr;
 
+    /* local_mp_kivu */
+    uint8_t *kivu_create_unit, *kivu_template_from_desc, *kivu_compose_template, *kivu_create_reserve, *kivu_set_owned;
+    uint8_t *kivu_destroy_entity, *kivu_entity_manager;
+    size_t kivu_unit_uid;
+
     /* local_mp_damage_notifications */
     uint8_t *barrel_damage, *breech_fire_update, *barrel_notice_deliver, *breech_notice_deliver, *mplayer_controlled_unit;
     uint8_t *hud_damage_deliver, *avionics_damage, *avionics_exit_optic;

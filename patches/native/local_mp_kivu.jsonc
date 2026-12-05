@@ -1,0 +1,114 @@
+// Optional native bridge for the isolated Kivu playtest. All sites below were
+// checked against the original 2.61.0.58 aces.exe.
+{
+  "module": "local_mp_kivu",
+  "features": ["Offline Infantry"],
+  "requires": ["local_mp_core", "local_mp_players", "local_mp_loadout", "local_mp_awards", "local_mp_support"],
+  "sites": {
+    // create_unit_entity(outEid, unique description, callback).
+    "kivu_create_unit": {
+      "variants": [
+        {
+          "written_for": "2.61.0.58",
+          "locate": {
+            "method": "signature",
+            "pattern": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 ec c8 01 00 00 4c 89 c3 48 89 d5 48 89 cf 8b 0d ?? ?? ?? ?? 85 c9 75 ??"
+          }
+        }
+      ]
+    },
+    // Reads ecsTemplate and additionalEcsTemplate from the creation description.
+    "kivu_template_from_desc": {
+      "variants": [
+        {
+          "written_for": "2.61.0.58",
+          "locate": {
+            "method": "signature",
+            "pattern": "41 56 56 57 53 48 83 ec 38 48 89 d6 48 89 cf 31 d2 e8 ?? ?? ?? ?? 84 c0 0f 84 ?? ?? ?? ?? 48 89 f9 31 d2 e8 ?? ?? ?? ?? 84 c0"
+          }
+        }
+      ]
+    },
+    // Builds a template name with Dagor's own string storage and initializer.
+    "kivu_compose_template": {
+      "variants": [
+        {
+          "written_for": "2.61.0.58",
+          "locate": {
+            "method": "signature",
+            "pattern": "41 57 41 56 41 54 56 57 55 53 48 83 ec 60 44 89 cd 4c 89 c7 89 d3 48 89 ce 4c 8b b4 24 c8 00 00 00 4d 85 f6 0f 84 ?? ?? ?? ??"
+          }
+        }
+      ]
+    },
+    // The support-vehicle factory returns a detached, staged actor by EID.
+    "kivu_create_reserve": {
+      "variants": [
+        {
+          "written_for": "2.61.0.58",
+          "locate": {
+            "method": "string_ref",
+            "string": "async_create_support_unit: add new unit creation:%s weap:%s in uid:%d",
+            "target": "function"
+          }
+        }
+      ]
+    },
+    // MPlayer setter for its owned Unit, with stock reflection and old-owner cleanup.
+    "kivu_set_owned": {
+      "variants": [
+        {
+          "written_for": "2.61.0.58",
+          "locate": {
+            "method": "signature",
+            "pattern": "56 57 53 48 83 ec 40 48 89 d3 48 89 cf 48 8d b1 ?? ?? ?? ?? 45 84 c0 74 ?? 48 8b 97 ?? ?? ?? ?? 89 d0 83 e0 01"
+          }
+        }
+      ]
+    },
+    // Quirrel's ECS destroyEntity binding calls this generation-checked queue
+    // entry point with the EntityManager and an EntityId reference.
+    "kivu_destroy_entity": {
+      "variants": [
+        {
+          "written_for": "2.61.0.58",
+          "locate": {
+            "method": "signature",
+            "pattern": "56 57 55 53 48 83 ec 28 48 89 d3 48 89 cf 48 8d b1 d0 06 00 00 8b a9 b8 00 00 00 85 ed 74 ?? 48 89 f1 ff 15 ?? ?? ?? ?? 8b 13 89 d1 c1 e9 0a"
+          }
+        }
+      ]
+    },
+    // Stock entity cleanup uses the same global manager.
+    "kivu_cleanup_call": {
+      "variants": [
+        {
+          "written_for": "2.61.0.58",
+          "locate": {
+            "method": "signature",
+            "pattern": "39 c1 75 0c 48 8d 0d ?? ?? ?? ?? e8 ?? ?? ?? ?? 85 f6 74 0b 48 89 f9 ff 15 ?? ?? ?? ?? 66 90 8b 35 ?? ?? ?? ?? 85 f6 74 06 48 89 f9 41 ff d5",
+            "captures": {
+              "manager": { "type": "rel32", "offset": 7 }
+            }
+          }
+        }
+      ]
+    },
+    // Unit::changeAircraft logs the lower 11 bits of the unit ID word.
+    "kivu_unit_id_word": {
+      "variants": [
+        {
+          "written_for": "2.61.0.58",
+          "locate": {
+            "method": "within",
+            "in": "unit_change_aircraft",
+            "pattern": "0f b7 46 ?? 25 ff 07 00 00 48 89 44 24 48 c7 44 24 40 03 00 00 00",
+            "captures": {
+              "offset": { "type": "u8", "offset": 3 }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

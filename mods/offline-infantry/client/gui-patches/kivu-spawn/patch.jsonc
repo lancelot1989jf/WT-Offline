@@ -1,0 +1,22 @@
+{
+  "id": "offline-infantry/kivu-spawn",
+  "title": "Submit Kivu spawns from the battle button",
+  "features": ["Offline Infantry"],
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "scripts/respawn/respawn.nut",
+      "edits": [
+        { "find": "find-preview.nut", "replace": "replace-preview.nut" },
+        { "find": "find-request.nut", "replace": "replace-request.nut" },
+        { "find": "find-start-failure.nut", "replace": "replace-start-failure.nut" },
+        { "find": "find-host-failure.nut", "replace": "replace-host-failure.nut" },
+        { "find": "find-apply.nut", "replace": "replace-apply.nut" },
+        { "find": "find-autostart.nut", "replace": "replace-autostart.nut" },
+        { "find": "find-deploy-state.nut", "replace": "replace-deploy-state.nut" },
+        { "find": "find-deploy.nut", "replace": "replace-deploy.nut" },
+        { "find": "find-deploy-event.nut", "replace": "replace-deploy-event.nut" }
+      ]
+    }
+  ]
+}

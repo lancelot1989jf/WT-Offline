@@ -143,6 +143,7 @@ static const LocalMpModule MODULES[] = {
     { "local_mp_zones", install_local_mp_zone_hooks },
     { "local_mp_nuke", install_local_mp_nuke_hooks },
     { "local_mp_support", install_local_mp_support_hooks },
+    { "local_mp_kivu", install_local_mp_kivu_hooks },
     { "local_mp_damage_notifications", install_local_mp_damage_notification_hooks },
     { "local_mp_hit_feedback", install_local_mp_hit_feedback_hooks },
     { "local_mp_air_events", install_local_mp_air_event_hooks },
