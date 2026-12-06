@@ -18,6 +18,7 @@ import {
   type ModdableClientPack,
 } from '@wto/mods';
 import { getFile, NAME_MAP_PATH, putFile, readArchive, writeArchive, type Archive } from '@wto/vromfs';
+import { keepKivuSoldierUntilDeployment, KIVU_INFANTRY_DEPLOYMENT_SCRIPT } from './kivu-infantry.ts';
 
 export interface PackOverlayReport {
   readonly pack: ModdableClientPack;
@@ -121,6 +122,12 @@ export function applyModPackOverlays(
         }
       }
     }
+  }
+
+  if (packName === 'game.vromfs.bin' && relevantMods.some(({ mod, ops }) =>
+    mod.manifest.id === 'wtoffline.offline-infantry' &&
+    ops.some(({ targetPath }) => targetPath === KIVU_INFANTRY_DEPLOYMENT_SCRIPT))) {
+    keepKivuSoldierUntilDeployment(archive);
   }
 
   return {

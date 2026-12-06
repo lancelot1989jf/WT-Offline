@@ -14,6 +14,7 @@ import type { GameModes, OfferedGameMode } from '../game-modes/game-modes.ts';
 import { MISSION_DIFFICULTY, SINGLE_SPAWN, UNLIMITED_RESPAWNS, modeMaxRespawns } from '../game-modes/mode-definition.ts';
 import { serverTimeNow, serverTimeToUnixSeconds } from '../profile/server-time.ts';
 import { infantryCoalitions, selectBattleCoalitions, type CoalitionPairing } from './battle-coalitions.ts';
+import { infantryBotRoster, type InfantryBotRoster } from './infantry-bot-roster.ts';
 import { MAX_BATTLE_CREW_SLOTS, selectExtraBattleSlots, type ExtraBattleSlot } from './battle-extra-slots.ts';
 import {
   activeVehiclesForMode,
@@ -74,6 +75,7 @@ export interface BattleLaunchPlan {
   readonly maxMrank: number;
   readonly maxPlayers: number;
   readonly maxBots: number;
+  readonly infantryBots?: InfantryBotRoster;
   readonly maxRespawns?: number;
   readonly allowSpares: boolean;
   readonly tankBotRespawns: number;
@@ -193,7 +195,7 @@ export class BattleMatchmaker {
     const customBots = selectCustomBots(this.#vehicles, {
       difficulty: declaration.difficulty,
       requiredClass: declaration.requiredClass,
-      allowedClasses: infantry ? ['human'] : declaration.allowedClasses,
+      allowedClasses: infantry && !infantry.fillMissionSlots ? ['human'] : declaration.allowedClasses,
       countries: [...coalitions.countriesAllies, ...coalitions.countriesAxis],
       centerMrank: playerMrank,
       minMrank,
@@ -242,6 +244,10 @@ export class BattleMatchmaker {
       ? maxSlotsForMission(mission, 2 * (infantry?.fillMissionSlots ? (declaration.teamSizeOverride?.max ?? 1) : 1))
       : maxSlotsForMission(mission, desiredPlayers);
     const maxBots = providedUnit ? maxPlayers - 1 : Math.min(this.#tuning.maxBots, maxPlayers - 1);
+    const allowedHumans = mission.infantry?.allowedHumans;
+    const infantryBots = infantry?.fillMissionSlots && allowedHumans
+      ? infantryBotRoster(infantry, allowedHumans, this.#vehiclesByName, maxPlayers, coalitions.playerTeam)
+      : undefined;
     const maxRespawns = modeMaxRespawns(declaration);
     const missionLocName = resolveMissionLocName(mission);
     const environment = declaration.environmentOverride ?? mission.environment;
@@ -300,13 +306,13 @@ export class BattleMatchmaker {
       maxMrank,
       maxPlayers,
       maxBots,
+      ...(infantryBots ? { infantryBots } : {}),
       allowSpares: declaration.multiSlot !== false && maxRespawns !== SINGLE_SPAWN && maxRespawns !== UNLIMITED_RESPAWNS,
       ...(maxRespawns === undefined ? {} : { maxRespawns }),
       tankBotRespawns: this.#tuning.tankBotRespawns,
       airBotRespawns: declaration.multiSlot === false ? SINGLE_SPAWN : this.#tuning.airBotRespawns,
-      // The test fills the infantry roster. Vehicles in the supplied lineup are for player spawns.
-      useTankBots: !providedUnit && allowedSet.has('tank'),
-      useShipBots: !providedUnit && allowedSet.has('ship'),
+      useTankBots: (!providedUnit || infantryBots !== undefined) && allowedSet.has('tank'),
+      useShipBots: (!providedUnit || infantryBots !== undefined) && allowedSet.has('ship'),
       useSpawnScore,
       ...(useSpawnScore ? {
         spawnScore: battleSpawnScore(input.slotVehicles, extraBattleSlots, maxMrank, this.#vehiclesByName, this.#spawnRules.spawnScore),

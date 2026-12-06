@@ -13,6 +13,7 @@
 
 #include "MinHook.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -229,9 +230,34 @@ static void apply_bot_tank_ammo(const uint8_t *unit, uint8_t *refl)
 
 static uint8_t __fastcall hook_unit_change_aircraft(void *unit, void *refl, uint8_t async)
 {
-    if (local_mp_is_host() && unit != NULL && refl != NULL && async == 0)
+    if (local_mp_is_host() && unit != NULL && refl != NULL && async == 0) {
+        if (local_mp_kivu_bot_uses_roster(unit))
+            return 1;
         apply_bot_tank_ammo((const uint8_t *)unit, (uint8_t *)refl);
+    }
     return orig_unit_change_aircraft(unit, refl, async);
+}
+
+int local_mp_kivu_change_bot(uint8_t *unit, const char *name)
+{
+    __declspec(align(16)) uint8_t refl[LMP_REFL_SIZE] = { 0 };
+    char weapon[80];
+    uint8_t accepted;
+    int length = snprintf(weapon, sizeof(weapon), "%s_default", name);
+
+    if (length < 0 || (size_t)length >= sizeof(weapon) || orig_unit_change_aircraft == NULL)
+        return 0;
+    fn_refl_ctor(refl);
+    *(char **)(refl + LMP_REFL_OFF_UNIT_NAME) = local_mp_strdup(name);
+    *(char **)(refl + LMP_REFL_OFF_WEAPON_NAME) = local_mp_strdup(weapon);
+    accepted = *(const char **)(refl + LMP_REFL_OFF_UNIT_NAME) != NULL &&
+        *(const char **)(refl + LMP_REFL_OFF_WEAPON_NAME) != NULL;
+    if (accepted) {
+        apply_bot_tank_ammo(unit, refl);
+        accepted = orig_unit_change_aircraft(unit, refl, 0);
+    }
+    fn_refl_dtor(refl);
+    return accepted;
 }
 
 static void __fastcall hook_sem_change_aircraft_send(

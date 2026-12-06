@@ -72,6 +72,19 @@ void *local_mp_kivu_prepare(uint8_t *mplayer, const char *name, int32_t slot_id,
 void local_mp_kivu_update(uint8_t *gui_state, uint8_t *mplayer, LmpDoRespawnFn respawn);
 int local_mp_kivu_request_spawn(void);
 void local_mp_kivu_reset(void);
+int local_mp_kivu_is_active(void);
+int local_mp_kivu_unit_delayed(const uint8_t *unit);
+int local_mp_kivu_send_spawn(uint8_t *unit, uint8_t *player, int32_t base_id);
+uint8_t *local_mp_kivu_get_reserve(uint8_t *player, uint32_t *eid);
+void local_mp_kivu_bind_unit(uint8_t *player, uint8_t *unit);
+void local_mp_kivu_destroy(uint32_t eid);
+void local_mp_kivu_bots_reset(void);
+void local_mp_kivu_bots_update(void);
+int local_mp_kivu_bot_uses_roster(const uint8_t *unit);
+int local_mp_kivu_bot_creating(int pid, int32_t unit_id);
+void local_mp_kivu_bot_created(int pid, int32_t unit_id, uint32_t eid);
+void local_mp_kivu_bot_died(uint8_t *unit);
+int local_mp_kivu_change_bot(uint8_t *unit, const char *name);
 int local_mp_dispatch_respawn_request(uint8_t *unit, const void *request);
 
 /* Local player events sent to the GUI scripts (local_mp_awards.c). */

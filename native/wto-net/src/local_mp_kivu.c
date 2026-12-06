@@ -67,16 +67,10 @@ C_ASSERT(offsetof(KivuRespawnRequest, spawn_on_pid) == 0xd4);
 C_ASSERT(offsetof(KivuRespawnRequest, position) == 0xd8);
 C_ASSERT(sizeof(KivuRespawnRequest) == 0xe8);
 
-typedef struct KivuBotSpawn {
-    uint32_t eid;
-    uint64_t deadline;
-    int dispatched;
-} KivuBotSpawn;
-
 static __declspec(align(16)) uint8_t g_reflection[LMP_REFL_SIZE];
 static uint32_t g_reserve_eid;
 static uint32_t g_rollback_eid;
-static KivuBotSpawn g_bot_spawns[UINT8_MAX];
+static unsigned g_player_deployments;
 /* Unit creation is requested on the game thread. Its resource loading is
  * asynchronous. The selector is active on that thread for the one slot. */
 static __declspec(thread) int g_create_for_slot;
@@ -88,6 +82,7 @@ static struct {
     int32_t slot_id, spare_type, base_id, rejection;
     uint32_t original_eid, candidate_eid;
     int32_t unit_id;
+    unsigned life;
     int soldier_template;
     int owns_reflection;
     char name[KIVU_UNIT_NAME_MAX];
@@ -120,7 +115,8 @@ void local_mp_kivu_reset(void)
     clear_request();
     g_reserve_eid = 0;
     g_rollback_eid = 0;
-    memset(g_bot_spawns, 0, sizeof(g_bot_spawns));
+    g_player_deployments = 0;
+    local_mp_kivu_bots_reset();
 }
 
 static const char *bare_name(const char *name)
@@ -140,89 +136,45 @@ static uint32_t owned_eid(const uint8_t *player)
     return *(const uint32_t *)(player + LMP_MP_OFF_UNIT_EID);
 }
 
-static int is_combined_test(void)
+int local_mp_kivu_is_active(void)
 {
     const char *mode;
 
-    if (!local_mp_is_host() || g_local_mp_mission_settings == NULL || LMP_MIS_OFF_MODE_NAME == 0)
+    if (!g_installed || !local_mp_is_host() || g_local_mp_mission_settings == NULL || LMP_MIS_OFF_MODE_NAME == 0)
         return 0;
     mode = *(const char *const *)(g_local_mp_mission_settings + LMP_MIS_OFF_MODE_NAME);
     return mode != NULL && strcmp(mode, COMBINED_MODE) == 0;
 }
 
-static uint8_t *get_bot_owner(uint8_t pid)
+int local_mp_kivu_unit_delayed(const uint8_t *unit)
 {
-    uint8_t *owner = local_mp_find_mplayer(-1, pid);
-
-    if (owner == NULL || owner[LMP_MP_OFF_PID] != pid || local_mp_is_local_mplayer(owner) ||
-        *(const int64_t *)(owner + LMP_MP_OFF_USER_ID) >= -1)
-        return NULL;
-    return owner;
+    return (*(const uint32_t *)(unit + g_lmp.kivu_unit_flags) & g_lmp.kivu_unit_delayed_mask) != 0;
 }
 
-static int bot_pid_from_description(const uint8_t *desc)
+static int owned_pid(const uint8_t *desc)
 {
-    int32_t pid;
-
-    if (desc == NULL || *(const uint16_t *)(desc + g_lmp.kivu_desc_type) != LMP_UNIT_TYPE_HUMAN ||
-        desc[g_lmp.kivu_desc_owned] != 1 || !is_combined_test())
+    if (desc == NULL || desc[g_lmp.kivu_desc_owned] != 1 || !local_mp_kivu_is_active())
         return -1;
-    pid = *(const int32_t *)(desc + g_lmp.kivu_desc_player_id);
-    return pid > 0 && pid < UINT8_MAX && get_bot_owner((uint8_t)pid) != NULL ? pid : -1;
+    return *(const int32_t *)(desc + g_lmp.kivu_desc_player_id);
 }
 
-static void update_bot_spawns(void)
+int local_mp_kivu_send_spawn(uint8_t *unit, uint8_t *player, int32_t base_id)
 {
-    size_t pid;
-    uint64_t now;
+    __declspec(align(16)) KivuRespawnRequest request = { 0 };
 
-    if (!is_combined_test())
-        return;
-    now = GetTickCount64();
-    for (pid = 1; pid < sizeof(g_bot_spawns) / sizeof(g_bot_spawns[0]); ++pid) {
-        KivuBotSpawn *spawn = &g_bot_spawns[pid];
-        uint8_t *owner, *unit;
-        __declspec(align(16)) KivuRespawnRequest request = { 0 };
-
-        if (spawn->eid == 0)
-            continue;
-        owner = get_bot_owner((uint8_t)pid);
-        unit = owner != NULL && owned_eid(owner) == spawn->eid ? g_lmp_get_unit_by_eid(spawn->eid) : NULL;
-        if (unit != NULL && (*(uint8_t *const *)(unit + LMP_UNIT_OFF_MPLAYER) != owner ||
-            *(const uint16_t *)(unit + LMP_UNIT_OFF_TYPE) != LMP_UNIT_TYPE_HUMAN))
-            unit = NULL;
-        if (unit != NULL &&
-            (*(const uint32_t *)(unit + g_lmp.kivu_unit_flags) & g_lmp.kivu_unit_delayed_mask) == 0) {
-            log_line("local_mp: Kivu infantry bot active (pid=%u team=%u eid=%08x)",
-                (unsigned)pid, (unsigned)owner[LMP_MP_OFF_TEAM], spawn->eid);
-            spawn->eid = 0;
-            continue;
-        }
-        if (now >= spawn->deadline) {
-            log_line("local_mp: Kivu infantry bot did not deploy (pid=%u eid=%08x requested=%d)",
-                (unsigned)pid, spawn->eid, spawn->dispatched);
-            if (unit != NULL)
-                fn_destroy_entity(g_lmp.kivu_entity_manager, &spawn->eid);
-            spawn->eid = 0;
-            continue;
-        }
-        if (unit == NULL || spawn->dispatched)
-            continue;
-
-        request.vtable = g_lmp.kivu_respawn_request_vtable;
-        request.unit = unit;
-        request.source_connection = -1;
-        request.id = LMP_MPI_MSG_UNIT_RESPAWN_REQUEST;
-        request.sender = (uint8_t)pid;
-        request.base = -1;
-        request.spawn_on_pid = -1;
-        local_mp_apply_spawn_base(owner, -1);
-        spawn->dispatched = 1;
-        log_line("local_mp: Kivu infantry bot requested auto base (pid=%u team=%u eid=%08x)",
-            (unsigned)pid, (unsigned)owner[LMP_MP_OFF_TEAM], spawn->eid);
-        if (!local_mp_dispatch_respawn_request(unit, &request))
-            log_line("local_mp: Kivu infantry bot respawn bridge unavailable (pid=%u)", (unsigned)pid);
-    }
+    if (!local_mp_kivu_is_active() || unit == NULL || player == NULL || base_id < -1 || base_id >= UINT8_MAX)
+        return 0;
+    if (*(uint8_t *const *)(unit + LMP_UNIT_OFF_MPLAYER) != player)
+        return 0;
+    request.vtable = g_lmp.kivu_respawn_request_vtable;
+    request.unit = unit;
+    request.source_connection = -1;
+    request.id = LMP_MPI_MSG_UNIT_RESPAWN_REQUEST;
+    request.sender = player[LMP_MP_OFF_PID];
+    request.base = (int8_t)base_id;
+    request.spawn_on_pid = -1;
+    local_mp_apply_spawn_base(player, base_id);
+    return local_mp_dispatch_respawn_request(unit, &request);
 }
 
 /* Only use a live engine lookup. An intermediate EID can already be retired
@@ -249,7 +201,7 @@ void *local_mp_kivu_prepare(uint8_t *player, const char *name, int32_t slot_id,
     const char *bare = bare_name(name);
 
     /* The base is serialized as a byte by App::doRespawnPlayer (0xff = auto). */
-    if (!g_installed || !local_mp_kivu_gui_ready() || player == NULL ||
+    if (!local_mp_kivu_is_active() || !local_mp_kivu_gui_ready() || player == NULL ||
         bare == NULL || bare[0] == '\0' || strlen(bare) >= sizeof(g_spawn.name) ||
         slot_id < 0 || slot_id >= 32 || base_id < -1 || base_id >= UINT8_MAX ||
         g_spawn.phase >= KIVU_RESERVE || player[LMP_MP_OFF_GUI_STATE] == LMP_GUI_STATE_PILOT_CONTROL)
@@ -275,8 +227,10 @@ int local_mp_kivu_request_spawn(void)
         return -1;
     if (g_spawn.phase == KIVU_CONFIRM)
         return 0;
-    if (g_spawn.phase == KIVU_CONFIRMED)
+    if (g_spawn.phase == KIVU_CONFIRMED) {
+        g_spawn.life = ++g_player_deployments;
         set_phase(KIVU_RESERVE, KIVU_PHASE_TIMEOUT_MS);
+    }
     return 1;
 }
 
@@ -296,8 +250,9 @@ static void begin_restore(uint8_t *player, const char *reason)
     uint8_t *unit = controlled_owned_unit(player);
 
     g_create_for_slot = 0;
-    log_line("local_mp: Kivu %s (unit=%s slot=%d base=%d)", reason,
-        g_spawn.name, g_spawn.slot_id, g_spawn.base_id);
+    log_line("local_mp: Kivu player life=%u %s (unit=%s slot=%d base=%d candidate=%08x owned=%08x)",
+        g_spawn.life, reason, g_spawn.name, g_spawn.slot_id, g_spawn.base_id, g_spawn.candidate_eid,
+        owned_eid(player));
     if (g_spawn.candidate_eid != 0 && g_spawn.candidate_eid != g_spawn.original_eid)
         fn_destroy_entity(g_lmp.kivu_entity_manager, &g_spawn.candidate_eid);
     if (matches_name(unit, RESERVE_NAME) ||
@@ -308,26 +263,34 @@ static void begin_restore(uint8_t *player, const char *reason)
     set_phase(KIVU_RESTORE, KIVU_PHASE_TIMEOUT_MS);
 }
 
-static uint8_t *get_reserve(uint8_t *player)
+uint8_t *local_mp_kivu_get_reserve(uint8_t *player, uint32_t *eid)
 {
     uint8_t *unit;
 
-    if (g_reserve_eid == 0) {
-        fn_create_reserve(&g_reserve_eid, RESERVE_NAME, "dummy_plane_default", "",
-            1, (int32_t)player[LMP_MP_OFF_TEAM]);
-        log_line("local_mp: Kivu rollback placeholder requested (eid=%08x)", g_reserve_eid);
-    }
-    unit = g_reserve_eid != 0 ? g_lmp_get_unit_by_eid(g_reserve_eid) : NULL;
+    if (*eid == 0)
+        fn_create_reserve(eid, RESERVE_NAME, "dummy_plane_default", "", 1, (int32_t)player[LMP_MP_OFF_TEAM]);
+    unit = *eid != 0 ? g_lmp_get_unit_by_eid(*eid) : NULL;
     return matches_name(unit, RESERVE_NAME) ? unit : NULL;
+}
+
+void local_mp_kivu_bind_unit(uint8_t *player, uint8_t *unit)
+{
+    fn_set_owned(player, unit, 1);
+    /* A zero controlled EID uses the newly installed owned unit. */
+    fn_set_controlled(player, 0);
+}
+
+void local_mp_kivu_destroy(uint32_t eid)
+{
+    if (eid != 0)
+        fn_destroy_entity(g_lmp.kivu_entity_manager, &eid);
 }
 
 static void bind_reserve(uint8_t *player, uint8_t *reserve)
 {
     g_rollback_eid = g_reserve_eid;
     g_reserve_eid = 0;
-    fn_set_owned(player, reserve, 1);
-    /* A zero controlled EID uses the newly installed owned unit. */
-    fn_set_controlled(player, 0);
+    local_mp_kivu_bind_unit(player, reserve);
 }
 
 static void wait_for_reserve(uint8_t *player)
@@ -338,7 +301,7 @@ static void wait_for_reserve(uint8_t *player)
 
     if (unit == NULL && g_rollback_eid != 0)
         return;
-    reserve = get_reserve(player);
+    reserve = local_mp_kivu_get_reserve(player, &g_reserve_eid);
     if (reserve == NULL)
         return;
     if (unit == NULL) {
@@ -367,24 +330,32 @@ static void dispatch_spawn(uint8_t *player, LmpDoRespawnFn respawn)
     uint8_t *unit = controlled_owned_unit(player);
     void *app = g_local_mp_app ? *g_local_mp_app : NULL;
     uint32_t eid = owned_eid(player);
+    int soldier;
+    int sent;
 
-    if (player[LMP_MP_OFF_GUI_STATE] != LMP_GUI_STATE_CA_READY ||
-        !matches_name(unit, g_spawn.name) ||
-        (g_spawn.candidate_eid != 0 && g_spawn.candidate_eid != eid))
+    if (!matches_name(unit, g_spawn.name) || (g_spawn.candidate_eid != 0 && g_spawn.candidate_eid != eid))
         return;
-    if (*(const uint16_t *)(unit + LMP_UNIT_OFF_TYPE) == LMP_UNIT_TYPE_HUMAN &&
-        !g_spawn.soldier_template) {
+    soldier = *(const uint16_t *)(unit + LMP_UNIT_OFF_TYPE) == LMP_UNIT_TYPE_HUMAN;
+    if (soldier && (!g_spawn.soldier_template || g_spawn.candidate_eid == 0)) {
         begin_restore(player, "no playable soldier template");
         return;
     }
+    if (!soldier && player[LMP_MP_OFF_GUI_STATE] != LMP_GUI_STATE_CA_READY)
+        return;
 
     g_spawn.candidate_eid = eid;
-    g_create_for_slot = 0;
-    local_mp_apply_spawn_base(player, g_spawn.base_id);
     set_phase(KIVU_SPAWN, KIVU_PHASE_TIMEOUT_MS);
-    log_line("local_mp: Kivu respawn requested (unit=%s base=%d eid=%08x)",
-        g_spawn.name, g_spawn.base_id, eid);
-    if (app == NULL || !respawn(app))
+    log_line("local_mp: Kivu player life=%u requesting spawn (unit=%s base=%d eid=%08x)",
+        g_spawn.life, g_spawn.name, g_spawn.base_id, eid);
+    if (soldier) {
+        set_gui_state(player, LMP_GUI_STATE_CA_READY);
+        sent = local_mp_kivu_send_spawn(unit, player, g_spawn.base_id);
+    } else {
+        local_mp_apply_spawn_base(player, g_spawn.base_id);
+        sent = app != NULL && respawn(app);
+    }
+    g_create_for_slot = 0;
+    if (!sent)
         begin_restore(player, "respawn refused");
 }
 
@@ -392,8 +363,7 @@ void local_mp_kivu_update(uint8_t *gui_state, uint8_t *player, LmpDoRespawnFn re
 {
     int expired;
 
-    if (g_installed)
-        update_bot_spawns();
+    local_mp_kivu_bots_update();
     if (g_spawn.phase == KIVU_IDLE)
         return;
     if (player == NULL || player != g_spawn.player) {
@@ -441,9 +411,10 @@ void local_mp_kivu_update(uint8_t *gui_state, uint8_t *player, LmpDoRespawnFn re
     case KIVU_SPAWN:
         if (player[LMP_MP_OFF_GUI_STATE] == LMP_GUI_STATE_PILOT_CONTROL &&
             owned_eid(player) == g_spawn.candidate_eid &&
-            matches_name(controlled_owned_unit(player), g_spawn.name)) {
-            log_line("local_mp: Kivu player controls %s at base=%d (eid=%08x)",
-                g_spawn.name, g_spawn.base_id, g_spawn.candidate_eid);
+            matches_name(controlled_owned_unit(player), g_spawn.name) &&
+            !local_mp_kivu_unit_delayed(controlled_owned_unit(player))) {
+            log_line("local_mp: Kivu player life=%u controls %s at base=%d (eid=%08x)",
+                g_spawn.life, g_spawn.name, g_spawn.base_id, g_spawn.candidate_eid);
             local_mp_players_confirm_kivu_spawn(g_spawn.slot_id, g_spawn.spare_type,
                 g_spawn.base_id, g_spawn.backup, player);
             clear_request();
@@ -463,7 +434,7 @@ void local_mp_kivu_update(uint8_t *gui_state, uint8_t *player, LmpDoRespawnFn re
             g_reserve_eid = 0;
             finish_failure(player, 0);
         } else if (g_rollback_eid == 0) {
-            uint8_t *reserve = get_reserve(player);
+            uint8_t *reserve = local_mp_kivu_get_reserve(player, &g_reserve_eid);
             if (reserve != NULL)
                 bind_reserve(player, reserve);
         }
@@ -477,29 +448,33 @@ void local_mp_kivu_update(uint8_t *gui_state, uint8_t *player, LmpDoRespawnFn re
 static uint32_t *__fastcall hook_create_unit(uint32_t *eid, const uint8_t **desc, void *callback)
 {
     const uint8_t *description = desc != NULL ? *desc : NULL;
-    int for_player = g_create_for_slot && description != NULL &&
-        *(const int32_t *)description == g_spawn.unit_id;
-    int bot_pid = !for_player ? bot_pid_from_description(description) : -1;
+    int pid = owned_pid(description);
+    int32_t unit_id = pid >= 0 ? *(const int32_t *)description : -1;
+    int for_player = g_create_for_slot && pid >= 0 && g_spawn.player != NULL &&
+        g_spawn.player[LMP_MP_OFF_PID] == pid &&
+        unit_id == g_spawn.unit_id;
     uint32_t *result = orig_create_unit(eid, desc, callback);
 
-    if (for_player && g_spawn.phase == KIVU_CREATE && *eid != 0)
+    if (for_player && (g_spawn.phase == KIVU_CREATE || g_spawn.phase == KIVU_SPAWN) && *eid != 0) {
         g_spawn.candidate_eid = *eid;
-    if (bot_pid >= 0 && *eid != 0) {
-        KivuBotSpawn spawn = { *eid, GetTickCount64() + KIVU_PHASE_TIMEOUT_MS, 0 };
-        g_bot_spawns[bot_pid] = spawn;
-    }
+        log_line("local_mp: Kivu player life=%u candidate=%08x pid=%d", g_spawn.life, *eid, pid);
+    } else if (pid > 0 && *eid != 0)
+        local_mp_kivu_bot_created(pid, unit_id, *eid);
     return result;
 }
 
 static void *__fastcall hook_template_from_description(const uint8_t *desc, void *result)
 {
     enum KivuSoldierTemplate previous = g_select_soldier_template;
+    int pid = owned_pid(desc);
+    int32_t unit_id = pid >= 0 ? *(const int32_t *)desc : -1;
     void *name;
 
     g_select_soldier_template = KIVU_STOCK_TEMPLATE;
-    if (g_create_for_slot && desc != NULL && *(const int32_t *)desc == g_spawn.unit_id)
+    if (g_create_for_slot && pid >= 0 && g_spawn.player != NULL &&
+        g_spawn.player[LMP_MP_OFF_PID] == pid && unit_id == g_spawn.unit_id)
         g_select_soldier_template = KIVU_PLAYER_SOLDIER;
-    else if (bot_pid_from_description(desc) >= 0)
+    else if (pid > 0 && local_mp_kivu_bot_creating(pid, unit_id))
         g_select_soldier_template = KIVU_BOT_SOLDIER;
     name = orig_template_from_description(desc, result);
     g_select_soldier_template = previous;
@@ -524,7 +499,8 @@ static void *__fastcall hook_compose_template(void *result, uint16_t type, const
                 override = NULL;
                 if (g_select_soldier_template == KIVU_PLAYER_SOLDIER)
                     g_spawn.soldier_template = 1;
-                log_line("local_mp: Kivu resolved %s template %s", role, playable);
+                if (g_select_soldier_template == KIVU_PLAYER_SOLDIER)
+                    log_line("local_mp: Kivu player life=%u template=%s", g_spawn.life, playable);
             }
         }
     }

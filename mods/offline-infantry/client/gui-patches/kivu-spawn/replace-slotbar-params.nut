@@ -5,8 +5,6 @@
       ? (wtoBattle?.extraBattleSlots ?? []).map(@(slot) slot.unitName)
           .filter(@(unitName) getAircraftByName(unitName)?.isHuman() ?? false)
       : null
-    if (suppliedSoldiers != null)
-      log($"WTOffline Kivu infantry lineup: {", ".join(suppliedSoldiers)}")
     return {
       singleCountry = playerCountry
       wtoKivuSuppliedSoldiers = suppliedSoldiers

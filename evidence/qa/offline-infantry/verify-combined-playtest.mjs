@@ -66,12 +66,13 @@ for (const [country, team, additional] of [['country_ussr', 1, 'ussr_pt_76b'], [
   assert.equal(compact.launch.maxPlayers, 2);
   assert.equal(compact.launch.maxBots, 1);
   assert.equal(compact.launch.extraBattleSlots.length, 1);
+  assert.equal(compact.launch.infantryBots, undefined);
   const result = enqueue(combined);
   assert.ok(result.ok);
   const { launch } = result;
   assert.equal(launch.playerTeam, team);
-  assert.equal(launch.useTankBots, false);
-  assert.equal(launch.useShipBots, false);
+  assert.equal(launch.useTankBots, true);
+  assert.equal(launch.useShipBots, true);
   const slots = launch.extraBattleSlots.map(({ unitName }) => unitName);
   assert.equal(slots.length, 15);
   assert.equal(new Set(slots).size, slots.length);
@@ -86,10 +87,29 @@ for (const [country, team, additional] of [['country_ussr', 1, 'ussr_pt_76b'], [
   assert.deepEqual(wire.p.find(([key]) => key === 'maxBots'), ['maxBots', 'i', 127]);
   const allowed = wire.b.find(([key]) => key === 'allowedUnitTypes')[1].p;
   assert.equal(allowed.filter(([, , enabled]) => enabled).length, 5);
-  const numHumanCandidates = wire.b.find(([key]) => key === 'customRules')[1].b
-    .find(([key]) => key === 'customBots')[1].b.find(([key]) => key === 'allowedHumans')[1].b.length;
+  const wireBots = wire.b.find(([key]) => key === 'customRules')[1].b
+    .find(([key]) => key === 'customBots')[1];
+  const stockHumans = wireBots.b.find(([key]) => key === 'allowedHumans')[1].b;
+  const numHumanCandidates = stockHumans.length;
   assert.equal(numHumanCandidates, 6);
-  sides.push({ country, team, slots: slots.length, playersRequested: 128, botsRequested: 127 });
+  const ai = {};
+  for (const [side, army, nation] of [['A', 1, 'country_ussr'], ['B', 2, 'country_usa']]) {
+    const roster = launch.infantryBots[side === 'A' ? 'teamA' : 'teamB'];
+    const stockNames = new Set(stockHumans.map(([, fields]) => fields.p.find(([key]) => key === 'name')[2]));
+    assert.equal(roster.length, 64 - Number(team === army));
+    assert.ok(roster.every((name) => byName.get(name)?.country === nation));
+    assert.deepEqual(wireBots.p.find(([key]) => key === `wtoKivuBotUnits${side}`),
+      [`wtoKivuBotUnits${side}`, 't', roster.join(';')]);
+    const counts = {};
+    for (const name of roster) {
+      const unitClass = unitClassOfExpClass(byName.get(name).unitClass);
+      if (unitClass === 'human') assert.ok(stockNames.has(name));
+      counts[unitClass] = (counts[unitClass] ?? 0) + 1;
+    }
+    assert.deepEqual(counts, { tank: 2, helicopter: 1, aircraft: 1, ship: 2, human: roster.length - 6 });
+    ai[side] = counts;
+  }
+  sides.push({ country, team, slots: slots.length, playersRequested: 128, botsRequested: 127, ai });
 }
 
 const entitlement = 'synthetic_component_access';

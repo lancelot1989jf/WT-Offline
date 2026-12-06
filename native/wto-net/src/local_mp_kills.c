@@ -190,6 +190,8 @@ static void __fastcall hook_iground_on_became_dead(uint8_t *victim, int32_t p2)
         }
         process_unit_death(victim, killer_mp, killer_army, allow_kill);
     }
+    if (is_host && victim != NULL)
+        local_mp_kivu_bot_died(victim);
     orig_iground_on_dead(victim, p2);
 }
 
@@ -197,6 +199,7 @@ static void __fastcall hook_on_unit_dead_once(uint8_t *victim)
 {
     local_mp_support_unit_dead(victim);
     if (local_mp_is_host() && victim != NULL && victim[LMP_UNIT_OFF_SKIP_KILL] == 0) {
+        local_mp_kivu_bot_died(victim);
         int32_t killer_army = 0;
         uint8_t *killer_mp = resolve_offender_killer(victim, &killer_army);
         local_mp_events_begin_death(victim);

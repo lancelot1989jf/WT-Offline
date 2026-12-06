@@ -1,1 +1,5 @@
 include "kivu_infdom_entities.blk"
+
+entity {
+  _template:t = "wto_kivu_capture_monitor"
+}
