@@ -34,7 +34,12 @@ typedef struct KivuBot {
 } KivuBot;
 
 static KivuBot g_bots[KIVU_SEATS];
+static char g_bot_names[2][KIVU_TEAM_SEATS][KIVU_BOT_NAME_SIZE];
+static unsigned g_bot_counts[2];
+static unsigned g_next_bot_name[2];
+static uint32_t g_stock_request_eids[KIVU_SEATS];
 static int g_roster_ready;
+static int g_reported_missing_roster;
 static unsigned g_next_pid;
 static uint64_t g_next_deployment;
 static uint64_t g_next_summary;
@@ -57,6 +62,11 @@ static uint8_t *bot_owner(unsigned pid)
         *(const int64_t *)(owner + LMP_MP_OFF_USER_ID) >= -1)
         return NULL;
     return owner;
+}
+
+int local_mp_kivu_bot_slot(int pid)
+{
+    return pid > 0 && bot_owner((unsigned)pid) != NULL;
 }
 
 static unsigned team_roster(const char *csv, char names[KIVU_TEAM_SEATS][KIVU_BOT_NAME_SIZE])
@@ -82,29 +92,37 @@ static unsigned team_roster(const char *csv, char names[KIVU_TEAM_SEATS][KIVU_BO
 static int read_roster(void)
 {
     const uint8_t *settings = g_local_mp_mission_settings + LMP_MIS_OFF_CUSTOM_BOTS;
-    char names[2][KIVU_TEAM_SEATS][KIVU_BOT_NAME_SIZE];
-    unsigned size[2], next[2] = { 0 };
-    unsigned pid;
-
-    size[0] = team_roster(g_lmp_datablock_get_str(settings, "wtoKivuBotUnitsA", ""), names[0]);
-    size[1] = team_roster(g_lmp_datablock_get_str(settings, "wtoKivuBotUnitsB", ""), names[1]);
-    if (size[0] + size[1] != KIVU_SEATS - 1u)
+    g_bot_counts[0] = team_roster(g_lmp_datablock_get_str(settings, "wtoKivuBotUnitsA", ""), g_bot_names[0]);
+    g_bot_counts[1] = team_roster(g_lmp_datablock_get_str(settings, "wtoKivuBotUnitsB", ""), g_bot_names[1]);
+    if (g_bot_counts[0] == 0 || g_bot_counts[1] == 0 || g_bot_counts[0] + g_bot_counts[1] >= KIVU_SEATS) {
+        if (!g_reported_missing_roster) {
+            log_line("local_mp: infantry roster unavailable (teamA=%u teamB=%u); using the stock bot pool",
+                g_bot_counts[0], g_bot_counts[1]);
+            g_reported_missing_roster = 1;
+        }
         return 0;
-
-    /* Seat order comes from the reflected MPlayer team, independently of the wing name. */
-    for (pid = 1; pid < KIVU_SEATS; ++pid) {
-        const uint8_t *owner = bot_owner(pid);
-        unsigned side;
-
-        if (owner == NULL || owner[LMP_MP_OFF_TEAM] < 1 || owner[LMP_MP_OFF_TEAM] > 2)
-            return 0;
-        side = owner[LMP_MP_OFF_TEAM] - 1u;
-        if (next[side] >= size[side])
-            return 0;
-        strcpy_s(g_bots[pid].name, sizeof(g_bots[pid].name), names[side][next[side]++]);
-        g_bots[pid].team = (uint8_t)(side + 1u);
     }
-    log_line("local_mp: Kivu AI roster ready (teamA=%u teamB=%u)", next[0], next[1]);
+    log_line("local_mp: infantry AI roster received (teamA=%u teamB=%u)", g_bot_counts[0], g_bot_counts[1]);
+    return 1;
+}
+
+static int assign_seat(KivuBot *bot, const uint8_t *owner)
+{
+    const unsigned team = owner[LMP_MP_OFF_TEAM];
+    unsigned side, index;
+
+    if (bot->team != 0)
+        return bot->team == team;
+    if (team < 1 || team > 2)
+        return 0;
+    side = team - 1;
+    index = g_next_bot_name[side]++;
+    /* The engine can publish the teams several frames apart. An extra seat uses
+     * a soldier from that team rather than consuming a second support quota. */
+    if (index >= g_bot_counts[side])
+        index = g_bot_counts[side] - 1;
+    strcpy_s(bot->name, sizeof(bot->name), g_bot_names[side][index]);
+    bot->team = (uint8_t)team;
     return 1;
 }
 
@@ -119,14 +137,17 @@ int local_mp_kivu_bot_uses_roster(const uint8_t *unit)
         return 0;
     if (!g_roster_ready)
         g_roster_ready = read_roster();
-    return g_roster_ready;
+    return g_roster_ready && assign_seat(&g_bots[owner[LMP_MP_OFF_PID]], owner);
 }
 
 void local_mp_kivu_bots_reset(void)
 {
     memset(g_bots, 0, sizeof(g_bots));
     memset(g_traced_team, 0, sizeof(g_traced_team));
+    memset(g_next_bot_name, 0, sizeof(g_next_bot_name));
+    memset(g_stock_request_eids, 0, sizeof(g_stock_request_eids));
     g_roster_ready = 0;
+    g_reported_missing_roster = 0;
     g_next_pid = 1;
     g_next_deployment = 0;
     g_next_summary = 0;
@@ -135,7 +156,8 @@ void local_mp_kivu_bots_reset(void)
 
 int local_mp_kivu_bot_creating(int pid, int32_t unit_id)
 {
-    return g_roster_ready && pid > 0 && pid < (int)KIVU_SEATS && g_creating_pid == (unsigned)pid &&
+    return g_roster_ready && pid > 0 && pid < (int)KIVU_SEATS &&
+        (g_creating_pid == 0 || g_creating_pid == (unsigned)pid) &&
         g_bots[pid].unit_id == unit_id &&
         (g_bots[pid].phase == BOT_CREATING || g_bots[pid].phase == BOT_REQUESTED);
 }
@@ -147,7 +169,7 @@ void local_mp_kivu_bot_created(int pid, int32_t unit_id, uint32_t eid)
     if (!local_mp_kivu_bot_creating(pid, unit_id))
         return;
     bot = &g_bots[pid];
-    if (eid != bot->original_eid)
+    if (eid != bot->original_eid && bot->phase == BOT_CREATING && bot->candidate_eid == 0)
         bot->candidate_eid = eid;
 }
 
@@ -239,6 +261,16 @@ static void update_deployment(KivuBot *bot, unsigned pid, uint8_t *owner, uint64
     }
 
     unit = seat_unit(owner, bot->candidate_eid);
+    if (unit == NULL && bot->phase == BOT_REQUESTED) {
+        const uint32_t eid = owned_eid(owner);
+        uint8_t *soldier = seat_unit(owner, eid);
+        if (eid != bot->original_eid && soldier != NULL &&
+            *(const uint16_t *)(soldier + LMP_UNIT_OFF_TYPE) == LMP_UNIT_TYPE_HUMAN &&
+            (*(const uint16_t *)(soldier + g_lmp.kivu_unit_uid) & 0x7ff) == bot->unit_id) {
+            bot->candidate_eid = eid;
+            unit = soldier;
+        }
+    }
     if (unit == NULL)
         return;
     {
@@ -269,6 +301,27 @@ static void update_deployment(KivuBot *bot, unsigned pid, uint8_t *owner, uint64
         g_creating_pid = previous;
         if (!sent)
             spawn_failed(bot, pid, now, "respawn bridge unavailable");
+    }
+}
+
+void local_mp_kivu_bot_actor_ready(uint8_t *unit, uint8_t *owner, uint32_t eid)
+{
+    unsigned pid = owner[LMP_MP_OFF_PID];
+    KivuBot *bot;
+    const char *name;
+
+    if (bot_owner(pid) != owner || !local_mp_kivu_unit_delayed(unit))
+        return;
+    bot = &g_bots[pid];
+    name = bare_unit_name(unit);
+    if (g_roster_ready && bot->phase == BOT_CREATING && name != NULL && strcmp(name, bot->name) == 0 &&
+        eid != bot->original_eid && (bot->candidate_eid == 0 || eid == bot->candidate_eid) &&
+        (*(const uint16_t *)(unit + g_lmp.kivu_unit_uid) & 0x7ff) == bot->unit_id) {
+        bot->candidate_eid = eid;
+        update_deployment(bot, pid, owner, GetTickCount64());
+    } else if ((!g_roster_ready || bot->team == 0) && g_stock_request_eids[pid] != eid) {
+        g_stock_request_eids[pid] = eid;
+        local_mp_kivu_send_spawn(unit, owner, -1);
     }
 }
 
@@ -313,6 +366,8 @@ static void report_roster(uint64_t now)
         KivuBotTotals *totals = &side[bot->team];
         uint8_t *unit = owner && bot->phase == BOT_ACTIVE ? seat_unit(owner, bot->candidate_eid) : NULL;
 
+        if (bot->team == 0)
+            continue;
         ++totals->participants;
         if (bot->phase == BOT_FAILED)
             ++totals->failed;
@@ -347,7 +402,7 @@ void local_mp_kivu_bots_update(void)
     for (pid = 1; pid < KIVU_SEATS; ++pid) {
         KivuBot *bot = &g_bots[pid];
         uint8_t *owner = bot_owner(pid);
-        if (owner != NULL && owner[LMP_MP_OFF_TEAM] == bot->team)
+        if (owner != NULL && assign_seat(bot, owner))
             update_deployment(bot, pid, owner, now);
         if (bot->phase == BOT_RESERVE || bot->phase == BOT_CREATING || bot->phase == BOT_REQUESTED)
             ++pending;
@@ -360,7 +415,7 @@ void local_mp_kivu_bots_update(void)
         pid = g_next_pid++;
         if (g_next_pid == KIVU_SEATS)
             g_next_pid = 1;
-        if (bot->phase != BOT_COOLDOWN || now < bot->deadline)
+        if (bot->team == 0 || bot->phase != BOT_COOLDOWN || now < bot->deadline)
             continue;
         ++bot->attempt;
         bot->phase = BOT_RESERVE;

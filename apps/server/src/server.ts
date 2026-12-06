@@ -46,7 +46,7 @@ import { vehicleCatalogue, type CatalogueVehicle } from './game-data/datasets/ve
 import { webIcons } from './game-data/datasets/web-icons.ts';
 import { GameFiles } from './game-data/game-files.ts';
 import { GameModes } from './game-modes/game-modes.ts';
-import { catalogueWithInfantryEvents } from './game-modes/infantry-events.ts';
+import { catalogueWithInfantryEvents, INFANTRY_PLAYTEST_MODES } from './game-modes/infantry-events.ts';
 import { InventoryService } from './inventory/inventory-service.ts';
 import { InventoryCatalogue } from './inventory/itemdef-catalogue.ts';
 import { MarketplaceService } from './inventory/marketplace-service.ts';
@@ -160,8 +160,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const accounts = new AccountStore(options.dataFolder);
   const { kivuPlaytestUserId } = options;
   if (kivuPlaytestUserId && (!accounts.byUserId(kivuPlaytestUserId) ||
-      !gameModes.byName('wto_offline_infantry_kivu_combined')?.declaration.providedInfantry?.fillMissionSlots)) {
-    throw new Error('The local Kivu playtest requires both the selected account and the bundled combined-arms mission.');
+      !INFANTRY_PLAYTEST_MODES.some((name) => gameModes.byName(name)?.declaration.providedInfantry?.fillMissionSlots))) {
+    throw new Error('The local infantry playtest requires the selected account and an installed infantry scenario.');
   }
   const clans = new ClanStore(options.dataFolder, tuning.clans);
   const cloudSettings = new CloudSettingsStore(options.dataFolder);

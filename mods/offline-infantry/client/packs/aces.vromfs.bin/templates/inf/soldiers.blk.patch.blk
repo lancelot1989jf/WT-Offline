@@ -1,19 +1,9 @@
-wto_kivu_single_soldier {
-  _use:t = "player_human_unit"
-  unit_crew__canBeLeader:b = yes
-  unit__reCreateOnRespawn:b = no
+wto_infantry_player_spawner {
   wto_kivu_waiting_for_spawn:b = yes
-  wto_kivu_spawn_position:p3 = 0, 0, 0
 }
 
-wto_kivu_single_bot {
-  unit_crew__canBeLeader:b = yes
-  unit__reCreateOnRespawn:b = no
+wto_infantry_bot_spawner {
   wto_kivu_waiting_for_spawn:b = yes
-  wto_kivu_spawn_position:p3 = 0, 0, 0
-  wto_kivu_infantry_bot:b = yes
-  beh_tree__enabled:b = no
-  beh_tree__node:t = "soldier"
 }
 
 wto_kivu_capture_monitor {

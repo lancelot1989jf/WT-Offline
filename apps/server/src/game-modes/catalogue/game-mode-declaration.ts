@@ -2,6 +2,8 @@
  * What the offline game-mode catalogue declares about one mode (3.3). Everything else in a mode definition is derived from the game's own files.
  */
 
+import type { BlkBlock } from '@wto/blk';
+
 /** Vehicle classes, named as the stock UI names unit types in event craft rules (scripts/unit/baseUnitTypes.nut). */
 export type UnitClass = 'aircraft' | 'tank' | 'ship' | 'helicopter' | 'human';
 
@@ -10,6 +12,7 @@ export interface ProvidedInfantry {
   readonly countryAllies: string;
   readonly countryAxis: string;
   readonly unitsByCountry: ReadonlyMap<string, string>;
+  readonly allowedHumans: BlkBlock;
   readonly supportUnitsByCountry: ReadonlyMap<string, readonly string[]>;
   readonly fillMissionSlots: boolean;
   readonly minMrank: number;

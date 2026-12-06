@@ -91,6 +91,8 @@ export interface InfantryEventRegistration {
   readonly missionName: string;
   /** A stock soldier for each mission country, keyed by the matching protocol's country name. */
   readonly unitsByCountry: Readonly<Record<string, string>>;
+  /** The local scenario's roster when the stock mission has no infantry AI pool. */
+  readonly botUnitsByCountry?: Readonly<Record<string, readonly string[]>>;
   /** Request bot fill to the mission's balanced slot capacity (up to 64 per side). */
   readonly fillMissionSlots?: boolean;
   /** Standalone playtest roster for each side, including vehicles with in-mission spawn points. */

@@ -1,5 +1,7 @@
 "@override:skirmish" {
   "@override:infdom" {
     m:t = "wto_kivu_combined_infdom"
+    m:t = "wto_almassa_infdom"
+    m:t = "wto_granitograd_infdom"
   }
 }

@@ -1,5 +1,19 @@
 # 离线步兵 Windows 手测
 
+## 0.3.6 三地图与步兵出生复测
+
+打开独立测试启动器 `D:\wtoff\WTOffline-Infantry-Playtest\launcher\WTOffline Launcher.exe`，点击 **启动步兵测试**。用选定的本地账号登录，在机库弹出的「选择离线步兵地图」中选择对局。换图时退出游戏。若启动器显示本地服务器仍在运行，点击 **关闭本地服务器**，再启动步兵测试。
+
+| 地图 | 默认配发阵容 |
+| --- | --- |
+| 基伍 Kivu | 现代步兵、地面载具、直升机、固定翼、近岸艇和大型舰船 |
+| 阿尔马萨 Al-Massa | 现代步兵、地面载具、直升机和固定翼 |
+| 格拉尼托格勒 Granitograd | 二战步兵、地面载具和固定翼 |
+
+三张地图均请求 128 席。先在基伍选择本方步兵及合法出生点，点击 **To Battle**，确认人物能移动并使用装备。观察是否有双方 AI 步兵实际落地。阵亡后在同一局更换步兵和配件，再复测坦克。换图后分别核对出生点、AI 在场和占点进度。
+
+若仍卡在出生界面，记录地图、阵营、兵种和出生点。原生日志的 `infantry player life` 记录初始化和派发，`infantry AI roster received` 记录阵容接收。客户端日志的 `WTOffline infantry capture` 记录实际在场、移动、入圈和据点归属。
+
 ## 0.3.5 满编步兵和载具混编
 
 在 Windows 打开 `D:\wtoff\WTOffline-Infantry-Playtest\launcher\WTOffline Launcher.exe`。选择「Kivu 128」，点击 **启动步兵测试**，用原有本地账号登录。首次启动会从 `2.61.0.58` 的 stock 重建资源。启动器版本为 `0.1.5`，步兵模组版本为 `0.3.5`。

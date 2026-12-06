@@ -90,7 +90,7 @@
     "cancel": "Cancel",
     "stop": "End game",
     "retry": "Retry",
-    "infantryRunningDetail": "Sign in using the selected local account. The isolated playtest opens Kivu directly.",
+    "infantryRunningDetail": "Sign in using the selected local account to choose an infantry map.",
     "check": "Check",
     "version-changed": "The client version has changed",
     "versionDetail": "Game version {{version}}",

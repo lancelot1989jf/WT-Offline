@@ -1,0 +1,15 @@
+include "granitograd_infdom.blk"
+
+"@override:entities":t = "gamedata/scenes/entities/cta_humans/wto_granitograd_infdom_entities.blk"
+
+"@override:mission_settings" {
+  "@override:mission" {
+    "@override:locName":t = "wto/offlineInfantry/granitograd"
+    "@override:randomSpawnTeams":b = no
+    "@override:enableLoneFightersMode":b = yes
+    "@override:allowedUnitTypes" {
+      "@override:isHelicoptersAllowed":b = no
+      isHumansAllowed:b = yes
+    }
+  }
+}

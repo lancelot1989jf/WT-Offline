@@ -112,6 +112,37 @@ for (const [country, team, additional] of [['country_ussr', 1, 'ussr_pt_76b'], [
   sides.push({ country, team, slots: slots.length, playersRequested: 128, botsRequested: 127, ai });
 }
 
+const alternateMaps = [];
+for (const [modeId, missionName, level, soldiers, supportCount] of [
+  [80003, 'wto_almassa_infdom', 'levels/hvg_al_massa.bin', ['ak_12', 'm4a1'], 4],
+  [80004, 'wto_granitograd_infdom', 'levels/hvg_granitograd.bin', ['ussr_svt_40', 'us_m1_garand'], 2],
+]) {
+  const mode = modes.byId(modeId);
+  if (!supported(level)) {
+    assert.equal(mode, undefined);
+    continue;
+  }
+  assert.equal(mode.missions[0].name, missionName);
+  assert.equal(mode.missions[0].level, level);
+  for (const [index, country] of ['country_ussr', 'country_usa'].entries()) {
+    const result = matchmaker.enqueue({ userId: '1', mode, country, slotVehicles: [], mrankDeltas: new Map(),
+      bannedMissions: new Set(), dislikedMissions: new Set() });
+    assert.ok(result.ok, result.error);
+    const { launch } = result;
+    assert.equal(launch.providedUnit, soldiers[index]);
+    assert.equal(launch.maxPlayers, 128);
+    assert.equal(launch.maxBots, 127);
+    assert.equal(launch.useShipBots, false);
+    assert.equal(launch.allowedHumans.blocks.length, 6);
+    for (const [side, roster] of Object.values(launch.infantryBots).entries()) {
+      assert.equal(roster.length, 64 - Number(side === index));
+      assert.equal(roster.filter((name) => byName.get(name)?.unitClass !== 'exp_human').length, supportCount);
+      assert.ok(roster.every((name) => byName.get(name)?.country === ['country_ussr', 'country_usa'][side]));
+    }
+  }
+  alternateMaps.push(missionName);
+}
+
 const entitlement = 'synthetic_component_access';
 const prepare = infantryTestInventory(catalogue, [entitlement]);
 const tree = new TechTree(vehicles);
@@ -134,5 +165,5 @@ assert.equal(findParam(findBlock(findBlock(testProfile, 'entitlementsInfo'), ent
 const before = encodeBlk(testProfile);
 prepare(testProfile, tree, equipment);
 assert.equal(Buffer.compare(encodeBlk(testProfile), before), 0, 'refresh must leave the equipped test profile unchanged');
-console.log(JSON.stringify({ sides, missingSpawnRejected: true, unentitledInventoryEmpty: true,
+console.log(JSON.stringify({ sides, alternateMaps, missingSpawnRejected: true, unentitledInventoryEmpty: true,
   eligibleInventoryCount: ownedVehicles(testProfile).size, idempotent: true }));

@@ -14,7 +14,7 @@
     isLocked = 0
   }
   let wtoCountry = wtoBattle?.country ?? ""
-  let localKivu = wtoBattle?.kivuPlaytest == true && wtoBattle?.modeName == "wto_offline_infantry_kivu_combined"
+  let localInfantry = wtoBattle?.kivuPlaytest == true
   if (wtoBattle?.providedUnit != null && wtoCountry != "") {
     let countryInfo = crewInfo.findvalue(@(row) row.country == wtoCountry) ?? { country = wtoCountry }
     let crews = []
@@ -22,7 +22,7 @@
       if (crews.len() >= 32)
         break
       let unit = getAircraftByName(slot.unitName)
-      if ((unit?.unitType.isAvailable() ?? false) || (localKivu && (unit?.isHuman() ?? false)))
+      if ((unit?.unitType.isAvailable() ?? false) || (localInfantry && (unit?.isHuman() ?? false)))
         crews.append(makeWtoBattleCrew(slot.unitName, wtoCountry, -1 - crews.len(), crews.len()))
     }
     return [countryInfo.__merge({ crews })]

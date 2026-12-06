@@ -150,8 +150,7 @@ function customBotsBlock(plan: BattleLaunchPlan): BlkBlock {
     poolBlock('allowedAircrafts', 'aircraft', plan.customBots.aircrafts),
     poolBlock('allowedShips', 'ship', plan.customBots.ships),
   );
-  const allowedHumans = plan.providedUnit && plan.mission.infantry?.allowedHumans;
-  if (allowedHumans) bots.blocks.push(structuredClone(allowedHumans));
+  if (plan.allowedHumans) bots.blocks.push(structuredClone(plan.allowedHumans));
   addTankAmmoParams(bots, plan.customBots.tanks);
   return bots;
 }

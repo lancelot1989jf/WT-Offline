@@ -19,6 +19,7 @@
 
 #define SCRIPT_READY_ACTION "wtoGroundAiScriptReady"
 #define DRIVE_CONTROL_ACTION "wtoGroundAiDriveControl"
+#define INFANTRY_READY_ACTION "wtoInfantryActorReady"
 
 typedef void (__fastcall *MissionActionFn)(const char *name, const void *blk);
 typedef uint8_t *(__fastcall *AsGroundModelFn)(uint8_t *unit);
@@ -129,6 +130,11 @@ static void __fastcall hook_mission_action(const char *name, const void *blk)
 {
     uint32_t eid = 0, hold_ms = 0, own = 0;
 
+    if (name != NULL && strcmp(name, INFANTRY_READY_ACTION) == 0) {
+        if (blk != NULL && read_uint(blk, "eid", &eid))
+            local_mp_kivu_actor_ready(eid);
+        return;
+    }
     if (name != NULL && strcmp(name, SCRIPT_READY_ACTION) == 0) {
         if (blk != NULL && read_uint(blk, "ownMovement", &own)) {
             LONG prev = InterlockedExchange(&g_script_owns_movement, own ? 1 : 0);

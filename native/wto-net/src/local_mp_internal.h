@@ -65,7 +65,7 @@ void local_mp_players_confirm_kivu_spawn(int32_t slot_id, int32_t spare_type, in
     const char *backup, uint8_t *mplayer);
 void local_mp_apply_spawn_base(uint8_t *mplayer, int32_t base_id);
 
-/* Only the Kivu test's explicit To Battle request enters this transaction. */
+/* The isolated infantry scenarios share an explicit To Battle transaction. */
 typedef uint8_t (__fastcall *LmpDoRespawnFn)(void *app);
 void *local_mp_kivu_prepare(uint8_t *mplayer, const char *name, int32_t slot_id,
     int32_t spare_type, int32_t base_id, const char *backup, int32_t rejection);
@@ -75,6 +75,7 @@ void local_mp_kivu_reset(void);
 int local_mp_kivu_is_active(void);
 int local_mp_kivu_unit_delayed(const uint8_t *unit);
 int local_mp_kivu_send_spawn(uint8_t *unit, uint8_t *player, int32_t base_id);
+void local_mp_kivu_actor_ready(uint32_t eid);
 uint8_t *local_mp_kivu_get_reserve(uint8_t *player, uint32_t *eid);
 void local_mp_kivu_bind_unit(uint8_t *player, uint8_t *unit);
 void local_mp_kivu_destroy(uint32_t eid);
@@ -82,7 +83,9 @@ void local_mp_kivu_bots_reset(void);
 void local_mp_kivu_bots_update(void);
 int local_mp_kivu_bot_uses_roster(const uint8_t *unit);
 int local_mp_kivu_bot_creating(int pid, int32_t unit_id);
+int local_mp_kivu_bot_slot(int pid);
 void local_mp_kivu_bot_created(int pid, int32_t unit_id, uint32_t eid);
+void local_mp_kivu_bot_actor_ready(uint8_t *unit, uint8_t *owner, uint32_t eid);
 void local_mp_kivu_bot_died(uint8_t *unit);
 int local_mp_kivu_change_bot(uint8_t *unit, const char *name);
 int local_mp_dispatch_respawn_request(uint8_t *unit, const void *request);

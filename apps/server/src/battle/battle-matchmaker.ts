@@ -7,6 +7,7 @@
  */
 import { randomInt } from 'node:crypto';
 import type { BattleSpawnRulesData } from '../game-data/datasets/battle-spawn-rules.ts';
+import type { BlkBlock } from '@wto/blk';
 import type { MissionHeader } from '../game-data/datasets/multiplayer-missions.ts';
 import type { CatalogueVehicle } from '../game-data/datasets/vehicle-catalogue.ts';
 import type { UnitClass } from '../game-modes/catalogue/game-mode-declaration.ts';
@@ -75,6 +76,7 @@ export interface BattleLaunchPlan {
   readonly maxMrank: number;
   readonly maxPlayers: number;
   readonly maxBots: number;
+  readonly allowedHumans?: BlkBlock;
   readonly infantryBots?: InfantryBotRoster;
   readonly maxRespawns?: number;
   readonly allowSpares: boolean;
@@ -244,9 +246,9 @@ export class BattleMatchmaker {
       ? maxSlotsForMission(mission, 2 * (infantry?.fillMissionSlots ? (declaration.teamSizeOverride?.max ?? 1) : 1))
       : maxSlotsForMission(mission, desiredPlayers);
     const maxBots = providedUnit ? maxPlayers - 1 : Math.min(this.#tuning.maxBots, maxPlayers - 1);
-    const allowedHumans = mission.infantry?.allowedHumans;
-    const infantryBots = infantry?.fillMissionSlots && allowedHumans
-      ? infantryBotRoster(infantry, allowedHumans, this.#vehiclesByName, maxPlayers, coalitions.playerTeam)
+    const allowedHumans = infantry?.allowedHumans;
+    const infantryBots = infantry?.fillMissionSlots
+      ? infantryBotRoster(infantry, infantry.allowedHumans, this.#vehiclesByName, maxPlayers, coalitions.playerTeam)
       : undefined;
     const maxRespawns = modeMaxRespawns(declaration);
     const missionLocName = resolveMissionLocName(mission);
@@ -306,6 +308,7 @@ export class BattleMatchmaker {
       maxMrank,
       maxPlayers,
       maxBots,
+      ...(allowedHumans ? { allowedHumans } : {}),
       ...(infantryBots ? { infantryBots } : {}),
       allowSpares: declaration.multiSlot !== false && maxRespawns !== SINGLE_SPAWN && maxRespawns !== UNLIMITED_RESPAWNS,
       ...(maxRespawns === undefined ? {} : { maxRespawns }),

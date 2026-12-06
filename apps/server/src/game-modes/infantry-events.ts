@@ -1,4 +1,4 @@
-import type { BlkBlock } from '@wto/blk';
+import { emptyBlock, setParam, type BlkBlock } from '@wto/blk';
 import { MAX_BATTLE_CREW_SLOTS } from '../battle/battle-extra-slots.ts';
 import { unitClassOfExpClass, vehicleMrank } from '../battle/battle-ranks.ts';
 import { stringField } from '../game-data/datasets/blk-fields.ts';
@@ -9,6 +9,13 @@ import { GAME_MODE_CATALOGUE } from './catalogue/catalogue.ts';
 import type { GameModeDeclaration, ProvidedInfantry, UnitClass } from './catalogue/game-mode-declaration.ts';
 import { ALLOWED_SWITCH } from './mission-pool.ts';
 import { UNLIMITED_RESPAWNS } from './mode-definition.ts';
+
+/** Local launcher scenarios supported by the bundled offline infantry mod. */
+export const INFANTRY_PLAYTEST_MODES = [
+  'wto_offline_infantry_kivu_combined',
+  'wto_offline_infantry_almassa',
+  'wto_offline_infantry_granitograd',
+] as const;
 
 // These are scalar fields in mission_settings/mission of the stock infantry missions.
 const INFANTRY_RULE_KEYS = [
@@ -77,12 +84,14 @@ export function catalogueWithInfantryEvents(
       warn(`missing infantry content or map: ${missingFile}`);
       continue;
     }
-    const { allowedHumans, respawnTags } = mission.infantry;
+    const { respawnTags } = mission.infantry;
+    const allowedHumans = mission.infantry.allowedHumans
+      ?? buildSoldierPool(event.botUnitsByCountry, mission.countryAllies, mission.countryAxis, soldiers);
     const infantry = allowedHumans && providedInfantry(event.unitsByCountry, allowedHumans, mission.countryAllies,
       mission.countryAxis, soldiers, countries);
     const usesHumanBots = mission.missionParams.some(({ name, value }) =>
       name === 'useHumanBots' && value.type === 'bool' && value.value);
-    if (!infantry || !usesHumanBots) {
+    if (!infantry || !usesHumanBots || !respawnTags.A.includes('human') || !respawnTags.B.includes('human')) {
       warn('missing infantry AI pool or invalid soldier roster');
       continue;
     }
@@ -123,6 +132,29 @@ export function catalogueWithInfantryEvents(
   return catalogue;
 }
 
+function buildSoldierPool(
+  units: Readonly<Record<string, readonly string[]>> | undefined,
+  allies: string | undefined,
+  axis: string | undefined,
+  soldiers: ReadonlyMap<string, CatalogueVehicle>,
+): BlkBlock | undefined {
+  if (!units || !allies || !axis || allies === axis || Object.keys(units).length !== 2) return undefined;
+  const pool = emptyBlock('allowedHumans');
+  for (const country of [allies, axis]) {
+    const roster = units[`country_${country}`];
+    if (!Array.isArray(roster) || roster.length === 0 || new Set(roster).size !== roster.length) return undefined;
+    for (const name of roster) {
+      if (soldiers.get(name)?.country !== `country_${country}`) return undefined;
+      const entry = emptyBlock('human');
+      setParam(entry, 'name', { type: 'string', value: name });
+      setParam(entry, 'country', { type: 'string', value: country });
+      setParam(entry, 'weight', { type: 'real', value: 1 });
+      pool.blocks.push(entry);
+    }
+  }
+  return pool;
+}
+
 function providedInfantry(
   units: Readonly<Record<string, string>>, pool: BlkBlock, allies: string | undefined, axis: string | undefined,
   soldiers: ReadonlyMap<string, CatalogueVehicle>, countries: readonly string[],
@@ -146,7 +178,8 @@ function providedInfantry(
     const unit = name === undefined ? undefined : soldiers.get(name);
     return unit ? [unit.economicRankHistorical] : [];
   });
-  return { countryAllies, countryAxis, unitsByCountry, minMrank: Math.min(...ranks), maxMrank: Math.max(...ranks) };
+  return { countryAllies, countryAxis, unitsByCountry, allowedHumans: pool,
+    minMrank: Math.min(...ranks), maxMrank: Math.max(...ranks) };
 }
 
 function validateSupportUnits(

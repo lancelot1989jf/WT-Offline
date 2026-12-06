@@ -90,7 +90,7 @@
     "cancel": "取消",
     "stop": "结束游戏",
     "retry": "重试",
-    "infantryRunningDetail": "使用选定的本地账号登录。独立测试副本会直接进入 Kivu。",
+    "infantryRunningDetail": "使用选定的本地账号登录，然后选择步兵地图。",
     "check": "检查",
     "version-changed": "客户端版本已变更",
     "versionDetail": "游戏版本 {{version}}",

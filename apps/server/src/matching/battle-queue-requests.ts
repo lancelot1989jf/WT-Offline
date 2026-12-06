@@ -14,6 +14,7 @@ import { maxModeMrank, unitClassOfExpClass, unitClassOfTypeCode, type CraftRankE
 import type { BattleSession, BattleSessionStore } from '../battle/battle-session-store.ts';
 import { DAILY_BACKUP, normalizeBackupUnitName, recordDailyBackupSpawn } from '../battle/battle-spares.ts';
 import type { GameModes, OfferedGameMode } from '../game-modes/game-modes.ts';
+import { INFANTRY_PLAYTEST_MODES } from '../game-modes/infantry-events.ts';
 import { crewSlotVehicleOfCountry, crewVehiclesOfCountry } from '../profile/profile-crews.ts';
 import { dailySparesLeft } from '../profile/profile-daily-spares.ts';
 import { hasInfantryAccess } from '../profile/profile-entitlements.ts';
@@ -37,22 +38,40 @@ export interface BattleQueueDependencies {
 }
 
 export function battleQueueRequests(deps: BattleQueueDependencies): Array<[string, MatchingRequestHandler]> {
-  const kivu = deps.kivuPlaytestUserId ? deps.gameModes.byName('wto_offline_infantry_kivu_combined') : undefined;
-  let kivuStarted = false;
+  const infantryMaps = deps.kivuPlaytestUserId ? INFANTRY_PLAYTEST_MODES.flatMap((name) => {
+    const mode = deps.gameModes.byName(name);
+    return mode?.declaration.providedInfantry?.fillMissionSlots ? [mode] : [];
+  }) : [];
+  let infantryStarted = false;
   return [
     ['wtmm_static.calc_ranks', (request) => answerCalcRanks(request.params, deps.gameModes)],
     ['match.enqueue', (request, session) => handleEnqueue(request.params, session, deps)],
+    ['wto_battle.list_infantry_playtests', (_request, session) => {
+      const userId = session.authenticatedUserId();
+      if (!userId || userId !== deps.kivuPlaytestUserId || infantryMaps.length === 0) return { available: false };
+      return { available: true, maps: infantryMaps.map(({ declaration }) => ({
+        modeId: declaration.gameModeId, locName: declaration.locName,
+      })) };
+    }],
     ['wto_battle.start_kivu_playtest', ({ params }, session) => {
       const userId = session.authenticatedUserId();
-      if (!kivu || !userId || userId !== deps.kivuPlaytestUserId || kivuStarted) return { available: false };
-      const { country } = params;
-      if (country !== 'country_usa' && country !== 'country_ussr' && country !== 'usa' && country !== 'ussr') {
-        session.note('rejected: select a Kivu country in the hangar');
+      if (!userId || userId !== deps.kivuPlaytestUserId || infantryStarted || infantryMaps.length === 0)
+        return { available: false };
+      const requestedMode = params.modeId === undefined
+        ? infantryMaps.find(({ declaration }) => declaration.name === INFANTRY_PLAYTEST_MODES[0])
+        : infantryMaps.find(({ declaration }) => declaration.gameModeId === params.modeId);
+      const rawCountry = params.country;
+      const country = typeof rawCountry === 'string' && !rawCountry.startsWith('country_')
+        ? `country_${rawCountry}` : rawCountry;
+      if (!requestedMode || typeof country !== 'string'
+        || !requestedMode.declaration.providedInfantry?.unitsByCountry.has(country)) {
+        session.note('rejected: invalid local infantry map or country');
         return { available: true, error: 'BAD_PARAMS' };
       }
-      const result = handleEnqueue({ game_mode_id: kivu.declaration.gameModeId, players: { [userId]: { country } } },
-        session, deps, kivu);
-      if (!result.error) kivuStarted = true;
+      const result = handleEnqueue({
+        game_mode_id: requestedMode.declaration.gameModeId, players: { [userId]: { country } },
+      }, session, deps, requestedMode);
+      if (!result.error) infantryStarted = true;
       return { available: true, ...result };
     }],
     ['match.leave_queue', (_request, session) => {

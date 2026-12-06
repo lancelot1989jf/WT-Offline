@@ -43,8 +43,8 @@ function onWtoBattleNotify(ev) {
   if (providedUnit != null) {
     let { isUnitAvailableForGM } = require("%scripts/unit/unitInSlotbarStatus.nut")
     let unit = getAircraftByName(providedUnit)
-    let localKivu = ev.battle?.kivuPlaytest == true && ev.battle?.modeName == "wto_offline_infantry_kivu_combined"
-    let canUseUnit = localKivu ? (unit?.isHuman() ?? false) : isUnitAvailableForGM(unit, GM_DOMINATION)
+    let localInfantry = ev.battle?.kivuPlaytest == true
+    let canUseUnit = localInfantry ? (unit?.isHuman() ?? false) : isUnitAvailableForGM(unit, GM_DOMINATION)
     if (!canUseUnit) {
       scene_msg_box("wto_infantry_unavailable", null, loc("mainmenu/unitTypeLocked"), [["ok", @() null]], "ok")
       return

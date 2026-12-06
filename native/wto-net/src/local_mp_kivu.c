@@ -39,7 +39,11 @@ enum KivuPhase {
 
 static const char RESERVE_NAME[] = "dummy_plane";
 static const char SQUAD_PREFIX[] = "squad_spawner+";
-static const char COMBINED_MODE[] = "wto_offline_infantry_kivu_combined";
+static const char *const INFANTRY_MODES[] = {
+    "wto_offline_infantry_kivu_combined",
+    "wto_offline_infantry_almassa",
+    "wto_offline_infantry_granitograd",
+};
 #define KIVU_PHASE_TIMEOUT_MS 15000u
 #define KIVU_CONFIRM_TIMEOUT_MS 20000u
 #define KIVU_UNIT_NAME_MAX 96
@@ -136,14 +140,24 @@ static uint32_t owned_eid(const uint8_t *player)
     return *(const uint32_t *)(player + LMP_MP_OFF_UNIT_EID);
 }
 
+static int32_t unit_uid(const uint8_t *unit)
+{
+    return *(const uint16_t *)(unit + g_lmp.kivu_unit_uid) & 0x7ff;
+}
+
 int local_mp_kivu_is_active(void)
 {
     const char *mode;
+    size_t i;
 
     if (!g_installed || !local_mp_is_host() || g_local_mp_mission_settings == NULL || LMP_MIS_OFF_MODE_NAME == 0)
         return 0;
     mode = *(const char *const *)(g_local_mp_mission_settings + LMP_MIS_OFF_MODE_NAME);
-    return mode != NULL && strcmp(mode, COMBINED_MODE) == 0;
+    if (mode != NULL)
+        for (i = 0; i < sizeof(INFANTRY_MODES) / sizeof(INFANTRY_MODES[0]); ++i)
+            if (strcmp(mode, INFANTRY_MODES[i]) == 0)
+                return 1;
+    return 0;
 }
 
 int local_mp_kivu_unit_delayed(const uint8_t *unit)
@@ -315,7 +329,7 @@ static void wait_for_reserve(uint8_t *player)
 
     g_rollback_eid = 0;
     g_spawn.original_eid = owned_eid(player);
-    g_spawn.unit_id = *(const uint16_t *)(unit + g_lmp.kivu_unit_uid) & 0x7ff;
+    g_spawn.unit_id = unit_uid(unit);
     set_phase(KIVU_CREATE, KIVU_PHASE_TIMEOUT_MS);
     set_gui_state(player, LMP_GUI_STATE_CA_LOADING);
     g_create_for_slot = 1;
@@ -325,38 +339,80 @@ static void wait_for_reserve(uint8_t *player)
         begin_restore(player, "unit creation refused");
 }
 
+static void dispatch_soldier(uint8_t *unit, uint8_t *player, uint32_t eid)
+{
+    g_spawn.candidate_eid = eid;
+    set_phase(KIVU_SPAWN, KIVU_PHASE_TIMEOUT_MS);
+    g_create_for_slot = 0;
+    log_line("local_mp: infantry player life=%u initialized (unit=%s base=%d eid=%08x)",
+        g_spawn.life, g_spawn.name, g_spawn.base_id, eid);
+    set_gui_state(player, LMP_GUI_STATE_CA_READY);
+    if (local_mp_kivu_unit_delayed(unit) && !local_mp_kivu_send_spawn(unit, player, g_spawn.base_id)) {
+        log_line("local_mp: infantry player life=%u could not dispatch the stock spawn request", g_spawn.life);
+        g_spawn.deadline = GetTickCount64();
+    }
+}
+
+void local_mp_kivu_actor_ready(uint32_t eid)
+{
+    uint8_t *unit, *owner;
+
+    if (eid == 0 || !local_mp_kivu_is_active())
+        return;
+    unit = g_lmp_get_unit_by_eid(eid);
+    if (unit == NULL || *(const uint16_t *)(unit + LMP_UNIT_OFF_TYPE) != LMP_UNIT_TYPE_HUMAN)
+        return;
+    owner = *(uint8_t **)(unit + LMP_UNIT_OFF_MPLAYER);
+    if (owner == NULL || owned_eid(owner) != eid)
+        return;
+    if (!local_mp_is_local_mplayer(owner)) {
+        local_mp_kivu_bot_actor_ready(unit, owner, eid);
+        return;
+    }
+    if (g_spawn.phase == KIVU_CREATE && g_spawn.soldier_template && owner == g_spawn.player &&
+        eid != g_spawn.original_eid && (g_spawn.candidate_eid == 0 || g_spawn.candidate_eid == eid) &&
+        unit_uid(unit) == g_spawn.unit_id && matches_name(unit, g_spawn.name))
+        dispatch_soldier(unit, owner, eid);
+}
+
 static void dispatch_spawn(uint8_t *player, LmpDoRespawnFn respawn)
 {
     uint8_t *unit = controlled_owned_unit(player);
     void *app = g_local_mp_app ? *g_local_mp_app : NULL;
     uint32_t eid = owned_eid(player);
-    int soldier;
-    int sent;
 
     if (!matches_name(unit, g_spawn.name) || (g_spawn.candidate_eid != 0 && g_spawn.candidate_eid != eid))
         return;
-    soldier = *(const uint16_t *)(unit + LMP_UNIT_OFF_TYPE) == LMP_UNIT_TYPE_HUMAN;
-    if (soldier && (!g_spawn.soldier_template || g_spawn.candidate_eid == 0)) {
-        begin_restore(player, "no playable soldier template");
+    if (*(const uint16_t *)(unit + LMP_UNIT_OFF_TYPE) == LMP_UNIT_TYPE_HUMAN) {
+        local_mp_kivu_actor_ready(eid);
         return;
     }
-    if (!soldier && player[LMP_MP_OFF_GUI_STATE] != LMP_GUI_STATE_CA_READY)
+    if (player[LMP_MP_OFF_GUI_STATE] != LMP_GUI_STATE_CA_READY)
         return;
 
     g_spawn.candidate_eid = eid;
     set_phase(KIVU_SPAWN, KIVU_PHASE_TIMEOUT_MS);
     log_line("local_mp: Kivu player life=%u requesting spawn (unit=%s base=%d eid=%08x)",
         g_spawn.life, g_spawn.name, g_spawn.base_id, eid);
-    if (soldier) {
-        set_gui_state(player, LMP_GUI_STATE_CA_READY);
-        sent = local_mp_kivu_send_spawn(unit, player, g_spawn.base_id);
-    } else {
-        local_mp_apply_spawn_base(player, g_spawn.base_id);
-        sent = app != NULL && respawn(app);
-    }
+    local_mp_apply_spawn_base(player, g_spawn.base_id);
     g_create_for_slot = 0;
-    if (!sent)
+    if (app == NULL || !respawn(app))
         begin_restore(player, "respawn refused");
+}
+
+static int player_controls_deployed_unit(uint8_t *player)
+{
+    uint8_t *unit = controlled_owned_unit(player);
+    uint32_t eid = owned_eid(player);
+
+    if (player[LMP_MP_OFF_GUI_STATE] != LMP_GUI_STATE_PILOT_CONTROL ||
+        !matches_name(unit, g_spawn.name) || local_mp_kivu_unit_delayed(unit))
+        return 0;
+    if (eid == g_spawn.candidate_eid)
+        return 1;
+    /* Native squad creation can replace the spawner with a soldier for the same unit and seat. */
+    return g_spawn.soldier_template && eid != g_spawn.original_eid &&
+        *(const uint16_t *)(unit + LMP_UNIT_OFF_TYPE) == LMP_UNIT_TYPE_HUMAN && unit_uid(unit) == g_spawn.unit_id;
 }
 
 void local_mp_kivu_update(uint8_t *gui_state, uint8_t *player, LmpDoRespawnFn respawn)
@@ -409,12 +465,9 @@ void local_mp_kivu_update(uint8_t *gui_state, uint8_t *player, LmpDoRespawnFn re
             dispatch_spawn(player, respawn);
         break;
     case KIVU_SPAWN:
-        if (player[LMP_MP_OFF_GUI_STATE] == LMP_GUI_STATE_PILOT_CONTROL &&
-            owned_eid(player) == g_spawn.candidate_eid &&
-            matches_name(controlled_owned_unit(player), g_spawn.name) &&
-            !local_mp_kivu_unit_delayed(controlled_owned_unit(player))) {
+        if (player_controls_deployed_unit(player)) {
             log_line("local_mp: Kivu player life=%u controls %s at base=%d (eid=%08x)",
-                g_spawn.life, g_spawn.name, g_spawn.base_id, g_spawn.candidate_eid);
+                g_spawn.life, g_spawn.name, g_spawn.base_id, owned_eid(player));
             local_mp_players_confirm_kivu_spawn(g_spawn.slot_id, g_spawn.spare_type,
                 g_spawn.base_id, g_spawn.backup, player);
             clear_request();
@@ -474,7 +527,7 @@ static void *__fastcall hook_template_from_description(const uint8_t *desc, void
     if (g_create_for_slot && pid >= 0 && g_spawn.player != NULL &&
         g_spawn.player[LMP_MP_OFF_PID] == pid && unit_id == g_spawn.unit_id)
         g_select_soldier_template = KIVU_PLAYER_SOLDIER;
-    else if (pid > 0 && local_mp_kivu_bot_creating(pid, unit_id))
+    else if (pid > 0 && local_mp_kivu_bot_slot(pid))
         g_select_soldier_template = KIVU_BOT_SOLDIER;
     name = orig_template_from_description(desc, result);
     g_select_soldier_template = previous;
@@ -491,10 +544,9 @@ static void *__fastcall hook_compose_template(void *result, uint16_t type, const
         if (override != NULL && override[0] != '\0')
             prefix = override;
         if (prefix != NULL && strncmp(prefix, SQUAD_PREFIX, sizeof(SQUAD_PREFIX) - 1) == 0) {
-            const char *soldier = prefix + sizeof(SQUAD_PREFIX) - 1;
-            const char *role = g_select_soldier_template == KIVU_PLAYER_SOLDIER ? "soldier" : "bot";
-            int length = snprintf(playable, sizeof(playable), "%s+wto_kivu_single_%s", soldier, role);
-            if (soldier[0] != '\0' && length > 0 && (size_t)length < sizeof(playable)) {
+            const char *role = g_select_soldier_template == KIVU_PLAYER_SOLDIER ? "player" : "bot";
+            int length = snprintf(playable, sizeof(playable), "%s+wto_infantry_%s_spawner", prefix, role);
+            if (length > 0 && (size_t)length < sizeof(playable)) {
                 base = playable;
                 override = NULL;
                 if (g_select_soldier_template == KIVU_PLAYER_SOLDIER)

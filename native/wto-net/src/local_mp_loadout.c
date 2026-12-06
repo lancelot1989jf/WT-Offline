@@ -230,10 +230,11 @@ static void apply_bot_tank_ammo(const uint8_t *unit, uint8_t *refl)
 
 static uint8_t __fastcall hook_unit_change_aircraft(void *unit, void *refl, uint8_t async)
 {
-    if (local_mp_is_host() && unit != NULL && refl != NULL && async == 0) {
+    if (local_mp_is_host() && unit != NULL && refl != NULL) {
         if (local_mp_kivu_bot_uses_roster(unit))
             return 1;
-        apply_bot_tank_ammo((const uint8_t *)unit, (uint8_t *)refl);
+        if (async == 0)
+            apply_bot_tank_ammo((const uint8_t *)unit, (uint8_t *)refl);
     }
     return orig_unit_change_aircraft(unit, refl, async);
 }
