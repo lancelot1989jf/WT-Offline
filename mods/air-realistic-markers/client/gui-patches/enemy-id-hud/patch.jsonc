@@ -1,0 +1,14 @@
+{
+  "id": "air-realistic-markers/enemy-id-hud",
+  "title": "Add opponent unit IDs to the offline Air Realistic HUD",
+  "features": [],
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "reactivegui/aircrafthud.nut",
+      "edits": [
+        { "find": "find.nut", "replace": "replace.nut" }
+      ]
+    }
+  ]
+}

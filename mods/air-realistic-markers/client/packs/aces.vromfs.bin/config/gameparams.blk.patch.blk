@@ -1,0 +1,22 @@
+// Stock 2.61.0.58 missile-marker options. The game reads these for every mode with rocket spotting.
+"@override:rocketIndicatorColdRocketTimeOut":r=86400.0
+"@override:rocketIndicatorLosCheck":b=no
+"@override:rocketIndicatorShowEnemy":b=yes
+"@override:rocketIndicatorShowFriendly":b=yes
+"@override:rocketIndicatorShowSelf":b=yes
+"@override:rocketIndicatorShowAtmgEnemy":b=yes
+
+// Expand the HUD marker radius without changing the crew's regular aircraft spotting or weapon data.
+"@override:difficulty_settings" {
+  "@override:baseDifficulty" {
+    "@override:easy" {
+      "@override:multRocketDistanceIndicator":r=256.0
+    }
+    "@override:medium" {
+      "@override:multRocketDistanceIndicator":r=256.0
+    }
+    "@override:hard" {
+      "@override:multRocketDistanceIndicator":r=256.0
+    }
+  }
+}

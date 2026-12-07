@@ -1,0 +1,14 @@
+{
+  "id": "air-realistic-markers/mission-markers",
+  "title": "Use persistent contact settings for offline Air Realistic",
+  "features": [],
+  "variants": [
+    {
+      "written_for": "2.61.0.58",
+      "file": "scripts/matching/servicenotifications/match.nut",
+      "edits": [
+        { "find": "find.nut", "replace": "replace.nut" }
+      ]
+    }
+  ]
+}

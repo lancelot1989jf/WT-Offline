@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "wtoffline.air-realistic-markers",
+  "name": {
+    "zh-CN": "空战历史 · 敌机与导弹标记",
+    "en": "Air Realistic Opponent and Missile Markers"
+  },
+  "version": "1.0.0",
+  "author": "Codex",
+  "description": {
+    "zh-CN": "离线空战历史显示敌机位置、机名与单位 ID，持续保留共享点亮。延长在飞导弹标记，并取消标记的视线遮挡检查。导弹设置也作用于会显示导弹标记的其他离线模式。",
+    "en": "Shows enemy aircraft positions, names, and unit IDs and keeps shared contacts in offline Air Realistic. Extends in-flight missile markers and removes their line-of-sight check in offline modes that display them."
+  },
+  "api_version": "0.1-experimental",
+  "game_versions": ["2.61.0.58"]
+}
