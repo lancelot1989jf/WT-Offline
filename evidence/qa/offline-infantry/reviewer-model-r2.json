@@ -1,0 +1,13 @@
+{
+  "actual_model": {
+    "destination": "codex",
+    "effort": "max",
+    "location": "cloud",
+    "model": "gpt-6.2-astra",
+    "provider": "openai",
+    "revision": null
+  },
+  "dispatch": "infantry-engineering-review-2",
+  "kind": "model_observation",
+  "task_id": "offline-infantry"
+}

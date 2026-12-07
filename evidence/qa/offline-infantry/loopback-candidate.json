@@ -1,0 +1,79 @@
+{
+  "kind": "real_entry",
+  "task_id": "offline-infantry",
+  "candidate": "9097d05+b22bc51638ea",
+  "entry": "loopback/kivu-and-legacy-modes",
+  "outcome": "PASS",
+  "invocation": "Node 24.22.3, node --input-type=module - <临时验收根> < evidence/qa/offline-infantry/verify-loopback.mjs",
+  "request": "用目标版资源构建的副本、临时本地账号、回环登录、加密匹配和二进制 BLK 结算请求。结算事实为合成输入。",
+  "expected": "单开与组合 20 个模式，关闭或缺地图时 19 个。Kivu 两侧收到正确士兵、完整 AI 名单及任务规则。重复结算仅记一次，陆空旧入口可开局。",
+  "actual": "本机回环请求均按预期完成。胜、负和中途退出分别回写一条战报，档案进度快照逐字节一致。停用后陆空街机均收到开局通知。",
+  "results": {
+    "scenarios": {
+      "only": {
+        "health": 200,
+        "modes": 20,
+        "registered": true
+      },
+      "combo": {
+        "health": 200,
+        "modes": 20,
+        "registered": true
+      },
+      "off": {
+        "health": 200,
+        "modes": 19,
+        "registered": false
+      },
+      "missing-map": {
+        "health": 200,
+        "modes": 19,
+        "registered": false
+      }
+    },
+    "battles": [
+      {
+        "country": "ussr",
+        "unit": "ak_12",
+        "team": 1,
+        "outcome": "win",
+        "captures": 1,
+        "humanKills": 1,
+        "logged": 1,
+        "progressUnchanged": true
+      },
+      {
+        "country": "usa",
+        "unit": "m4a1",
+        "team": 2,
+        "outcome": "lose",
+        "captures": 1,
+        "humanKills": 1,
+        "logged": 1,
+        "progressUnchanged": true
+      },
+      {
+        "country": "usa",
+        "unit": "m4a1",
+        "team": 2,
+        "outcome": "running",
+        "captures": 1,
+        "humanKills": 1,
+        "logged": 1,
+        "progressUnchanged": true
+      }
+    ],
+    "rejected": {
+      "country": "BAD_PARAMS",
+      "pendingCancelled": true
+    },
+    "regression": [
+      1,
+      3
+    ],
+    "missed": [
+      "missing optional Kivu mission"
+    ],
+    "sharedLocalization": 1
+  }
+}

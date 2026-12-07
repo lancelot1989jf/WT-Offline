@@ -1,0 +1,12 @@
+{
+  "version": "2.61.0.58",
+  "launcher": "0.1.5.0",
+  "infantryVersion": "2.61.0.58",
+  "stock": true,
+  "trainingMap": 37591200,
+  "kivuMap": 70285416,
+  "vcTools": true,
+  "vsCMake": true,
+  "sqOnPath": false,
+  "source": "通过固定公钥的 SSH 只读核对已登记的 Windows 离线副本。"
+}
