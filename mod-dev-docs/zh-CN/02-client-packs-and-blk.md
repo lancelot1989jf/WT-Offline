@@ -328,7 +328,7 @@ country_usa (或 country_germany / country_ussr / country_britain / country_japa
 2. **折叠文件夹（`*_group`）**：当同一格折叠了多辆同系载具时，`range` 下会放一个以 `_group` 结尾的子块（例如 `us_sherman_group`），里面再嵌套各辆具体载具子块，折叠封面标题来自 `units.csv` 的 `shop/group/<组名>`；
 3. **为什么坦克和军舰的前置研发箭头也叫 `reqAir`？**
    因为《战争雷霆》最早立项时是纯空战游戏（*World of Planes*），所有载具在底层代码里都沿用了 `air` / `aircraft` 命名，因此**无论是坦克、直升机还是战列舰，指定“上一辆前置研发载具”的字段一律叫 `reqAir`**！
-   - 在 `wpcost.blk` 中设置 `reqAir:t="us_m2a4"`：声明玩家必须先拥有 `us_m2a4` 才能研发本车；
+   - 在 `wpcost.blk` 中设置 `reqAir:t="us_m2a4"`：研发完 `us_m2a4` 才能研发本车，购买本车前须拥有 `us_m2a4`；
    - 在 `shop.blk` 的同一 `range` 列中：连续排列且未写 `reqAir` 的两辆车默认自动画纵向实线箭头；写 `reqAir:t="us_m2a4"` 会显式从 `us_m2a4` 连出箭头；而写 **`reqAir:t=""`（空字符串）则会显式断开与上方载具的箭头连接**（科技树断线处以及右侧金币/礼包列里的车都用 `reqAir:t=""`）。
 
 ### 6.2 `lang/units.csv` 的 4 个载具译名后缀与 CSV 增量合并
@@ -356,6 +356,20 @@ CSV 补丁文件写法示例（`client/packs/lang.vromfs.bin/lang/units.csv.patc
 - 如果第 1 列 ID 在原表已存在，只更新你提供的非空语言列；不存在则自动追加到表尾。
 
 ---
+
+### 6.3 多个模组插入同一段研发线
+
+给新载具准备好游戏定义和 `wpcost.blk` 条目，在 `mod.jsonc` 加上要插入的研发关系。例如 2.61.0.64 中，F-15C MSIP II 的前置是 F-15A。
+
+```jsonc
+"tech_tree_insertions": [
+  { "vehicle": "my_fighter", "after": "f_15a", "before": "f_15c_msip2" }
+]
+```
+
+- `vehicle` 是模组载具 ID。`after`、`before` 是已有的前置和后继 ID。构建器在普通补丁叠加后核对 `before` 的 `reqAir` 是否指向 `after`。从手工接线迁移时，把后继载具对 `reqAir` 的手工覆写删掉，让构建器处理这条关系。
+- 锚点和新载具须为同一国家、同一兵种的常规载具，沿线大等级按顺序递增或相等。构建器可以创建 `shop.blk` 格子，也会复用你已经在同一页声明的格子。插入折叠组内的两个成员之间时，新车进入该组。跨列时，新车在后继载具所在列。
+- 多个模组声明同一段时，按启动器列表从上到下接成 `A → X → Y → B`。重新排序或调整启用项后，下次构建会从原版和当前模组重新接线。找不到锚点、原连接被改写或组合成循环时，构建错误会指出模组和载具。
 
 ## 7. 修改游戏根目录 `config.blk`（`client/config-blk.patch.blk` / `.jsonc`）
 

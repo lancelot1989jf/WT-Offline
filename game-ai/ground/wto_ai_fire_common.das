@@ -22,31 +22,7 @@ require %appGame.wtoai.wto_ai_types_common
 require %appGame.wtoai.wto_ai_world_common
 require %appGame.wtoai.wto_ai_estimate_common
 require %appGame.wtoai.wto_ai_fire_gate_common
-
-[never_inline]
-def private wto_world_to_hull_deg(worldDir, hullFwd, hullUp, hullLeft : float3;
-                                  var outYawDeg, outPitchDeg : float&)
-  let len = length(worldDir)
-  if len < 1.0e-5
-    outYawDeg = 0.0
-    outPitchDeg = 0.0
-    return
-  let d = worldDir / len
-  let f = dot(d, hullFwd)
-  let u = dot(d, hullUp)
-  let l = dot(d, hullLeft)
-  let horiz = sqrt(f * f + l * l)
-  outYawDeg = horiz > 1.0e-5 ? (-atan2(l, f) * WTO_RAD_TO_DEG) : 0.0
-  outPitchDeg = clamp(atan2(u, max(1.0e-5, horiz)) * WTO_RAD_TO_DEG, -24.0, 65.0)
-
-[never_inline]
-def private wto_hull_deg_to_world(yawDeg, pitchDeg : float; hullFwd, hullUp, hullLeft : float3) : float3
-  let yr = yawDeg * WTO_DEG_TO_RAD
-  let pr = pitchDeg * WTO_DEG_TO_RAD
-  let cp = cos(pr)
-  let dir = hullFwd * (cp * cos(yr)) - hullLeft * (cp * sin(yr)) + hullUp * sin(pr)
-  let l = length(dir)
-  return l > 1.0e-5 ? (dir / l) : hullFwd
+require %appGame.wtoai.wto_ai_traverse_common
 
 [never_inline]
 def private wto_sync_active_shell(gun : WTGun const?; spec : WtoVehicleSpec const&; var fc : WtoFireState&)
@@ -111,18 +87,23 @@ def private wto_select_next_shell(var gun : WTGun?; spec : WtoVehicleSpec const&
 [never_inline]
 def private wto_inspect_primary_weapon(var unit : Unit?; now : float;
                                        spec : WtoVehicleSpec const&; wantSoftShell : bool;
-                                       var fc : WtoFireState&)
+                                       var fc : WtoFireState&) : int
+  let previousTurret = fc.turretNo
   fc.turretNo = -1
   fc.gunReady = false
   fc.reloading = false
   fc.gunDamaged = false
   if unit == null || unit.weap == null
-    return
+    return -1
+  var selected = -1
+  var nextIndex = 0
   var anyGun = false
   var anyAlive = false
   var anyReserve = false
   var totalLoaded = 0
   foreach_primary_gun(unit.weap.Weapons) <| $(var weapon)
+    let index = nextIndex
+    nextIndex++
     if weapon == null || weapon.isDummyGun
       return
     var gun = as_gun(weapon)
@@ -131,7 +112,8 @@ def private wto_inspect_primary_weapon(var unit : Unit?; now : float;
         anyGun = true
         anyAlive = true
         anyReserve = true
-        if fc.turretNo < 0
+        if selected < 0
+          selected = index
           fc.turretNo = weapon.turretNo
         fc.gunReady = true
         totalLoaded += weapon.countBullets
@@ -140,8 +122,11 @@ def private wto_inspect_primary_weapon(var unit : Unit?; now : float;
     if gun.isInoperable
       return
     anyAlive = true
-    if fc.turretNo < 0
+    if selected < 0
+      selected = index
       fc.turretNo = weapon.turretNo
+      if fc.turretNo != previousTurret
+        fc.loadedBulletIdx = -1
       wto_select_next_shell(gun, spec, wantSoftShell)
       wto_sync_active_shell(gun, spec, fc)
     if gun.isReadyToShoot
@@ -158,6 +143,7 @@ def private wto_inspect_primary_weapon(var unit : Unit?; now : float;
     elif (now - fc.pendingShotAt) > 0.35
       fc.pendingShotConfirm = false
   fc.prevLoadedAmmo = totalLoaded
+  return selected
 
 [never_inline]
 def private wto_solve_ballistic_aim(muzzlePos, myVel : float3; var slot : WtoBotSlot&;
@@ -178,63 +164,24 @@ def private wto_solve_ballistic_aim(muzzlePos, myVel : float3; var slot : WtoBot
   return rawDist
 
 [never_inline]
-def private wto_sample_turret_muzzle(unit : Unit const?; turretNo : int;
-                                     var outPos, outDir : float3&) : bool
-  if unit == null || unit.weap == null
+def private wto_sample_muzzle(unit : Unit const?; primaryIndex : int;
+                              var outPos, outDir : float3&) : bool
+  if unit == null || unit.weap == null || primaryIndex < 0
     return false
-  for tIdx, turret in iter_range(unit.weap.turret), unit.weap.turret
-    if (turretNo >= 0 && tIdx != turretNo) || (turretNo < 0 && int(turret.triggerGroupNo) != int(WeaponTriggerGroups.TRIGGER_GROUP_PRIMARY))
-      continue
-    let weapon = get_weapon(unit.weap.Weapons, int(turret.triggerNo), int(turret.weaponIndex))
+  var sampled = false
+  get_weapons_by_trigger_group(unit.weap.Weapons, WeaponTriggerGroups.TRIGGER_GROUP_PRIMARY) <| $(weapons : array<Weapon const? const> const#)
+    if primaryIndex >= length(weapons)
+      return
+    assume weapon = weapons[primaryIndex]
     if weapon == null
-      continue
+      return
     var gunTm : float3x4
     weapon_calcShootTm(weapon, unit.unitTm, gunTm)
     if length_sq(gunTm[0]) > 0.25
       outPos = gunTm[3]
       outDir = normalize(gunTm[0])
-      return true
-  return false
-
-[never_inline]
-def private wto_drive_turret_and_sample_barrel(var unit : Unit?; dt : float;
-                                               wishYawDeg, wishPitchDeg : float;
-                                               var slot : WtoBotSlot&;
-                                               var outMuzzlePos, outLiveDir : float3&)
-  assume fc = slot.fire
-  let dtStep = clamp(dt, 0.005, 0.12)
-  for tIdx, turret in iter_range(unit.weap.turret), unit.weap.turret
-    if (fc.turretNo >= 0 && tIdx != fc.turretNo) || (fc.turretNo < 0 && int(turret.triggerGroupNo) != int(WeaponTriggerGroups.TRIGGER_GROUP_PRIMARY))
-      continue
-    fc.curYawDeg = turret.currentState.yaw
-    fc.curPitchDeg = turret.currentState.pitch
-    if !fc.servoInit
-      fc.cmdYawDeg = fc.curYawDeg
-      fc.cmdPitchDeg = fc.curPitchDeg
-      fc.prevPitchDeg = fc.curPitchDeg
-      fc.servoInit = true
-    let pitchSpd = abs(fc.curPitchDeg - fc.prevPitchDeg) / dtStep
-    fc.prevPitchDeg = fc.curPitchDeg
-    if slot.perceive.hasClearLos && wishPitchDeg < fc.curPitchDeg - 2.3 && pitchSpd < 0.8
-      fc.pitchClampSec = min(2.0, fc.pitchClampSec + dtStep)
-      fc.pitchBlocked = fc.pitchClampSec >= 0.75
-    else
-      fc.pitchClampSec = max(0.0, fc.pitchClampSec - dtStep * 2.5)
-      if fc.pitchClampSec <= 0.05
-        fc.pitchBlocked = false
-    let maxYawStep = max(24.0, slot.spec.turretYawSpd * 1.1) * dtStep
-    let maxPitchStep = max(10.0, slot.spec.turretPitchSpd * 1.1) * dtStep
-    let yawDelta = clamp(wto_wrap_deg(wishYawDeg - fc.curYawDeg), -maxYawStep, maxYawStep)
-    let pitchDelta = clamp(wishPitchDeg - fc.curPitchDeg, -maxPitchStep, maxPitchStep)
-    fc.cmdYawDeg = wto_wrap_deg(fc.curYawDeg + yawDelta)
-    fc.cmdPitchDeg = clamp(fc.curPitchDeg + pitchDelta, slot.spec.minPitchDeg - 2.0, slot.spec.maxPitchDeg + 2.0)
-    turret.yawLim = fc.cmdYawDeg
-    turret.pitchLim = fc.cmdPitchDeg
-    break
-  var uPos = unit.pos
-  updateWeaponAnims(*unit.weap, dtStep, 1.0, uPos)
-  if !wto_sample_turret_muzzle(unit, fc.turretNo, outMuzzlePos, outLiveDir)
-    outLiveDir = wto_hull_deg_to_world(fc.curYawDeg, fc.curPitchDeg, unit.unitTm[0], unit.unitTm[1], unit.unitTm[2])
+      sampled = true
+  return sampled
 
 def private wto_clear_aim_tracking(var fc : WtoFireState&)
   fc.aimTargetEid = INVALID_ENTITY_ID
@@ -244,12 +191,13 @@ def private wto_clear_aim_tracking(var fc : WtoFireState&)
   fc.lastDenyReason = WTO_DENY_NO_TARGET
 
 [never_inline]
-def public wto_fire_update(world : WtoWorldSnap const&; var unit : Unit?;
+def public wto_fire_update(world : WtoWorldSnap const&; var unit : Unit?; className : string;
                            now, dt : float; var slot : WtoBotSlot&; var fireBudget : int&)
   if !WTO_AI_LAYER_FIRE_CONTROL || unit == null || unit.weap == null
     return
   // SPAA vs aircraft only delegates to stock air-target fire control (never ground targets).
   if slot.tactics.spaaYieldAir
+    wto_set_hull_aim(unit, false, 0.0, unit.unitTm[0], slot)
     wto_clear_aim_tracking(slot.fire)
     var gm = as_gm(unit)
     if gm != null
@@ -263,10 +211,10 @@ def public wto_fire_update(world : WtoWorldSnap const&; var unit : Unit?;
     let tgtIdx = wto_world_find_unit(world, slot.perceive.targetEid)
     if tgtIdx >= 0
       wantSoftShell = world.units[tgtIdx].isLightTag || world.units[tgtIdx].halfWid < 1.35
-  wto_inspect_primary_weapon(unit, now, slot.spec, wantSoftShell, slot.fire)
+  let primaryIndex = wto_inspect_primary_weapon(unit, now, slot.spec, wantSoftShell, slot.fire)
   var muzzlePos = unit.pos + float3(0.0, 1.95, 0.0)
   var liveBarrelDir = unit.unitTm[0]
-  let _preSample = wto_sample_turret_muzzle(unit, slot.fire.turretNo, muzzlePos, liveBarrelDir)
+  let _preSample = wto_sample_muzzle(unit, primaryIndex, muzzlePos, liveBarrelDir)
 
   let hFwd = unit.unitTm[0]
   var wishWorldDir = hFwd
@@ -287,8 +235,10 @@ def public wto_fire_update(world : WtoWorldSnap const&; var unit : Unit?;
   var wishYaw = 0.0
   var wishPitch = 0.0
   wto_world_to_hull_deg(wishWorldDir, hFwd, unit.unitTm[1], unit.unitTm[2], wishYaw, wishPitch)
-  wto_drive_turret_and_sample_barrel(unit, dt, wishYaw, wishPitch, slot, muzzlePos, liveBarrelDir)
-  if !engageValid || distToTgt > WTO_AI_FC_MAX_RANGE_M
+  wto_drive_mounted_gun(unit, className, dt, wishYaw, wishPitch, slot)
+  let canEngage = engageValid && distToTgt <= WTO_AI_FC_MAX_RANGE_M && wto_sample_muzzle(unit, primaryIndex, muzzlePos, liveBarrelDir)
+  wto_set_hull_aim(unit, canEngage, wishYaw, liveBarrelDir, slot)
+  if !canEngage
     wto_clear_aim_tracking(slot.fire)
     return
   let distXZ = sqrt(wto_xz_dist_sq(unit.pos, slot.perceive.knownPos))

@@ -33,6 +33,12 @@ export interface ModServerConfig {
   readonly tuning?: string;
 }
 
+export interface ModTechTreeInsertion {
+  readonly vehicle: string;
+  readonly after: string;
+  readonly before: string;
+}
+
 export interface ModManifest {
   readonly format: 1;
   readonly id: string;
@@ -46,6 +52,7 @@ export interface ModManifest {
   readonly conflicts: readonly string[];
   readonly loadAfter: readonly string[];
   readonly loadBefore: readonly string[];
+  readonly techTreeInsertions?: readonly ModTechTreeInsertion[];
   readonly server?: ModServerConfig;
 }
 

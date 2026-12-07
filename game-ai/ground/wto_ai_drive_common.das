@@ -70,6 +70,15 @@ def private wto_check_echo_watchdog(unitMissionName : string; var actor : Vehicl
     st.deadEchoSec = 0.0
   return true
 
+def public wto_pivot_drive_mode(spec : WtoVehicleSpec const&; frontClearM, rearClearM : float; preferNeutral : bool) : int
+  let openFront = frontClearM >= spec.halfLen + 3.5
+  let neutralTurn = spec.canPivot && frontClearM >= spec.halfLen + 1.2 && rearClearM >= spec.halfLen + 1.0
+  if neutralTurn && (preferNeutral || !openFront)
+    return WTO_DRIVE_PIVOT
+  if openFront
+    return WTO_DRIVE_CRUISE
+  return rearClearM >= spec.halfLen + WTO_AI_TERRAIN_MARGIN_M ? WTO_DRIVE_REVERSE : WTO_DRIVE_HALT
+
 [never_inline]
 def private wto_compute_pivot_axes(cmd : WtoDriveCmd const&; spec : WtoVehicleSpec const&;
                                    fwd, left : float3; vFwd, omega : float;
@@ -82,15 +91,18 @@ def private wto_compute_pivot_axes(cmd : WtoDriveCmd const&; spec : WtoVehicleSp
     outBrk = 1.0
     outStr = turnSign * WTO_AI_NAV_STEER_SIGN
     return
-  let openFront = cmd.frontClearM >= spec.halfLen + 3.5
-  if openFront
+  let mode = wto_pivot_drive_mode(spec, cmd.frontClearM, cmd.rearClearM, cmd.speedMps <= 0.0)
+  if mode == WTO_DRIVE_PIVOT
+    let response = errRad / (WTO_AI_NAV_PIVOT_ANGLE_DEG * WTO_DEG_TO_RAD)
+    outStr = clamp(response - omega * 0.35, -1.0, 1.0) * WTO_AI_NAV_STEER_SIGN
+    return
+  if mode == WTO_DRIVE_CRUISE
     // Two-beat turn micro: launch straight to 2nd gear before applying full steering.
     outThr = 1.0
     outStr = abs(vFwd) < WTO_AI_SM_TURN_LAUNCH_MPS ? 0.0 : (turnSign * WTO_AI_NAV_STEER_SIGN)
     return
-  if spec.canPivot && cmd.frontClearM >= spec.halfLen + 1.2 && cmd.rearClearM >= spec.halfLen + 1.0
-    outThr = 0.0
-    outStr = clamp(turnSign - omega * 0.35, -1.0, 1.0) * WTO_AI_NAV_STEER_SIGN
+  if mode == WTO_DRIVE_HALT
+    outBrk = 1.0
     return
   // Tight front obstacle: execute clean 3-point reverse turn instead of ramming the wall.
   outThr = vFwd > -WTO_AI_SM_TURN_LAUNCH_MPS ? -1.0 : -0.6
@@ -177,7 +189,7 @@ def private wto_ensure_phys_owner(gm : IGroundModel const?; var actor : VehicleP
       return false
     if !st.routeBOwned
       slot.spec.isTracked = actor.phys.trackWidth > 0.01
-      slot.spec.canPivot = slot.spec.isTracked && actor.phys.haveSeparateBrakes
+      slot.spec.canPivot = slot.spec.canPivot && slot.spec.isTracked && actor.phys.haveSeparateBrakes
       st.routeBOwned = true
   return st.routeBOwned
 
@@ -191,12 +203,12 @@ def private wto_apply_drive_cmd(var actor : VehiclePhysActor&; fwd, left, veloci
   var str = 0.0
   var brk = 0.0
   var hand = 0.0
-  if cmd.mode == WTO_DRIVE_HALT || cmd.speedMps <= 0.05
+  if cmd.mode == WTO_DRIVE_PIVOT
+    wto_compute_pivot_axes(cmd, slot.spec, fwd, left, vFwd, st.omegaYawRad, thr, str, brk)
+  elif cmd.mode == WTO_DRIVE_HALT || cmd.speedMps <= 0.05
     thr = abs(vFwd) > 0.35 ? (vFwd > 0.0 ? -1.0 : 1.0) : 0.0
     brk = 1.0
     hand = abs(vFwd) > 0.35 ? 0.0 : 1.0
-  elif cmd.mode == WTO_DRIVE_PIVOT
-    wto_compute_pivot_axes(cmd, slot.spec, fwd, left, vFwd, st.omegaYawRad, thr, str, brk)
   elif cmd.mode == WTO_DRIVE_REVERSE
     wto_compute_reverse_axes(cmd, slot.spec, fwd, left, vFwd, st.omegaYawRad, thr, str, brk, hand)
   else

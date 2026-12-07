@@ -29,6 +29,7 @@ let public WTO_DENY_MUZZLE_HARD = 8
 let public WTO_DENY_ARC_HARD = 9
 let public WTO_DENY_FRIENDLY = 10
 let public WTO_DENY_MULTI_GUN = 11
+let public WTO_DENY_TRAVERSE = 12
 
 [safe_when_uninitialized]
 struct public WtoShellProfile
@@ -77,8 +78,20 @@ struct public WtoPerceiveState
   expGoodLosSec : float[8]
 
 [safe_when_uninitialized]
+struct public WtoGunTraverse
+  known : bool = false
+  yaw : float2 = float2(0.0, 0.0)
+  pitch : float2 = float2(1.0, 0.0)
+  hasPitchTable : bool = false
+  pitchSector : float4 = float4(1.0, 0.0, 1.0, 0.0)
+
+[safe_when_uninitialized]
 struct public WtoFireState
   turretNo : int = -1
+  traverseTurretNo : int = -1
+  traverse : WtoGunTraverse = WtoGunTraverse()
+  hullAimTarget : EntityId = INVALID_ENTITY_ID
+  hullAimDir : float3 = float3(0.0, 0.0, 0.0)
   gunReady : bool = false
   reloading : bool = false
   gunDamaged : bool = false
@@ -89,8 +102,6 @@ struct public WtoFireState
   activeCaliberM : float = 0.09
   pitchBlocked : bool = false
   pitchClampSec : float = 0.0
-  cmdYawDeg : float = 0.0
-  cmdPitchDeg : float = 0.0
   curYawDeg : float = 0.0
   curPitchDeg : float = 0.0
   prevPitchDeg : float = 0.0

@@ -236,6 +236,9 @@ export function computeModsBuildFingerprint(
   hash.update(`port=${port};salt=${extraSalt}\n`);
   for (const mod of mods) {
     hash.update(`mod=${mod.manifest.id}@${mod.manifest.version}\n`);
+    if (mod.manifest.techTreeInsertions?.length) {
+      hash.update(`tech_tree_insertions=${JSON.stringify(mod.manifest.techTreeInsertions)}\n`);
+    }
     const filesToStamp = [
       ...mod.content.packOperations.map((op) => op.sourceRelativePath),
       ...mod.content.guiPatchDirs,

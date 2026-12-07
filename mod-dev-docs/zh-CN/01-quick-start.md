@@ -141,6 +141,7 @@ console.log(formatBlkText(decodeBlk(getFile(ar, 'config/wpcost.blk'), { names: a
 | `conflicts` | 否 | `string[]` | 已知互斥模组 ID 列表；同时启用时作为**阻塞错误**阻止启动 |
 | `load_after` | 否 | `string[]` | 建议排在这些可选模组 ID 之后（越靠下越晚加载、优先级越高）；不强制要求对方启用，若同时启用则参与顺序提示与「按依赖自动排序」 |
 | `load_before` | 否 | `string[]` | 建议排在这些可选模组 ID 之前；同样参与顺序提示与「按依赖自动排序」 |
+| `tech_tree_insertions` | 否 | `{ vehicle: string, after: string, before: string }[]` | 按加载顺序把新载具插进指定的研发关系。 [写法](02-client-packs-and-blk.md#63-多个模组插入同一段研发线) |
 | `server` | 否 | `{ entry?: string, tuning?: string }` | 显式覆盖服务端入口文件（相对路径，不得含 `..`）和 `tuning` 目录路径（默认自动探测 `server/index.{ts,mjs,js}` 与 `server/tuning`） |
 
 ---

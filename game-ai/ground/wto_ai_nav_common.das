@@ -12,6 +12,7 @@ require math
 require %appGame.wtoai.wto_ai_config_common
 require %appGame.wtoai.wto_ai_math_common
 require %appGame.wtoai.wto_ai_types_common
+require %appGame.wtoai.wto_ai_drive_common
 require %appGame.wtoai.wto_ai_terrain_common
 require %appGame.wtoai.wto_ai_world_common
 require %appGame.wtoai.wto_ai_crowd_common
@@ -155,16 +156,17 @@ def private wto_set_drive_cmd(var cmd : WtoDriveCmd&; mode : int; targetPos, des
   cmd.rearClearM = rearClr
 
 [never_inline]
-def private wto_handle_stationary_engage(myPos, hullFwd : float3; var slot : WtoBotSlot&)
-  // Casemate / limited-traverse TDs rotate hull ONLY while target is outside 78% of gun arc.
-  if slot.spec.isLimitedTraverse && !!slot.perceive.targetEid
-    let toTgt = wto_xz_normalize(slot.perceive.knownPos - myPos, hullFwd)
-    let angDeg = acos(clamp(dot(toTgt, hullFwd), -1.0, 1.0)) * WTO_RAD_TO_DEG
-    if angDeg > slot.spec.yawLimitDeg * 0.78
-      wto_set_drive_cmd(slot.driveCmd, WTO_DRIVE_PIVOT, myPos + toTgt * 18.0, toTgt, 2.0, slot.nav.frontClearM, slot.nav.rearClearM)
-      return
-  // Turreted tanks (and aligned TDs) hold chassis completely still so barrel settles cleanly!
-  wto_set_drive_cmd(slot.driveCmd, WTO_DRIVE_HALT, myPos, hullFwd, 0.0, slot.nav.frontClearM, slot.nav.rearClearM)
+def private wto_try_hull_aim(myPos, hullFwd : float3; var slot : WtoBotSlot&) : bool
+  let state = slot.tactics.state
+  if state != WTO_STATE_MARCH && state != WTO_STATE_RUN_AND_GUN && state != WTO_STATE_PREAIM && state != WTO_STATE_SHORT_HALT
+    return false
+  if !slot.fire.hullAimTarget || slot.fire.hullAimTarget != slot.perceive.targetEid || slot.tactics.immobilized
+    return false
+  if wto_pivot_drive_mode(slot.spec, slot.nav.frontClearM, slot.nav.rearClearM, true) == WTO_DRIVE_HALT
+    return false
+  let direction = wto_xz_normalize(slot.fire.hullAimDir, hullFwd)
+  wto_set_drive_cmd(slot.driveCmd, WTO_DRIVE_PIVOT, myPos, direction, 0.0, slot.nav.frontClearM, slot.nav.rearClearM)
+  return true
 
 [never_inline]
 def private wto_check_stuck_watchdog(var world : WtoWorldSnap&; now : float;
@@ -230,9 +232,12 @@ def public wto_nav_update(var world : WtoWorldSnap&; now : float;
     else
       wto_set_drive_cmd(slot.driveCmd, WTO_DRIVE_HALT, myPos, hullFwd, 0.0, slot.nav.frontClearM, slot.nav.rearClearM)
     return
+  if wto_try_hull_aim(myPos, hullFwd, slot)
+    slot.nav.stuckCheckAt = now + WTO_AI_NAV_STUCK_WINDOW_SEC
+    return
   if slot.tactics.state == WTO_STATE_SHORT_HALT || slot.tactics.state == WTO_STATE_COVER_RELOAD || slot.tactics.desiredSpeedMps <= 0.05
     slot.nav.stuckCheckAt = now + WTO_AI_NAV_STUCK_WINDOW_SEC
-    wto_handle_stationary_engage(myPos, hullFwd, slot)
+    wto_set_drive_cmd(slot.driveCmd, WTO_DRIVE_HALT, myPos, hullFwd, 0.0, slot.nav.frontClearM, slot.nav.rearClearM)
     return
   if wto_try_reverse_drive(world, now, myPos, hullFwd, slot)
     return

@@ -109,7 +109,8 @@ export function inspectModContent(rootDir: string, manifest: ModManifest): ModCo
       : undefined;
 
   const badges = computeRiskBadges({
-    hasData: serverTuningFiles.length > 0 || packOperations.length > 0 || hasClientAddon || clientFiles.length > 0 || configBlkPatch !== undefined,
+    hasData: serverTuningFiles.length > 0 || packOperations.length > 0 || hasClientAddon || clientFiles.length > 0
+      || configBlkPatch !== undefined || !!manifest.techTreeInsertions?.length,
     hasGui: guiPatchDirs.length > 0,
     hasScript: serverEntry !== undefined,
     hasExe: exePatchDirs.length > 0,
@@ -270,6 +271,7 @@ export function touchedClientPacks(mods: readonly DiscoveredMod[]): ModdableClie
   const set = new Set<ModdableClientPack>();
   for (const mod of mods) {
     for (const op of mod.content.packOperations) set.add(op.pack);
+    if (mod.manifest.techTreeInsertions?.length) set.add('char.vromfs.bin');
     if (mod.content.guiPatchDirs.length > 0) set.add('gui.vromfs.bin');
     if (mod.content.hasClientAddon) set.add('aces.vromfs.bin');
   }

@@ -1,6 +1,6 @@
 // Authoritative per-vehicle specification loader: reads unit & weapon DataBlocks once per
-// spawned bot (`gamedata/units/<className>.blk`) to extract exact role, gun stabilizer,
-// traverse limits, turret slew rates, shell muzzle velocity, and reverse speed capability.
+// spawned bot (`gamedata/units/<className>.blk`) to extract role, gun stabilizer,
+// turret slew rates, shell muzzle velocity, and chassis capabilities.
 options indenting = 2
 options no_global_heap = true
 module wto_ai_specs_common shared
@@ -19,6 +19,7 @@ require %game.utils.utils_common
 require %appGame.wtoai.wto_ai_math_common
 require %appGame.wtoai.wto_ai_combat_types_common
 require %appGame.wtoai.wto_ai_types_common
+require %appGame.wtoai.wto_ai_traverse_common
 
 [never_inline]
 def private wto_parse_role_strings(unitType : string; expClass : string; isLightTag : bool) : int
@@ -31,40 +32,6 @@ def private wto_parse_role_strings(unitType : string; expClass : string; isLight
   if unitType == "typeLightTank" || isLightTag
     return WTO_ROLE_LIGHT
   return WTO_ROLE_MEDIUM
-
-[never_inline]
-def private wto_parse_turret_limits(turretBlk : DataBlock const?; var spec : WtoVehicleSpec&)
-  if turretBlk == null
-    return
-  let lim1 = *turretBlk |> datablock_getPoint4("lim1", float4(0.0, 0.0, 0.0, 0.0))
-  let lim2 = *turretBlk |> datablock_getPoint4("lim2", float4(0.0, 0.0, 0.0, 0.0))
-  var maxAbsYaw = 0.0
-  var minPitch = 0.0
-  var maxPitch = 0.0
-  if abs(lim1.x) > 0.1 || abs(lim1.y) > 0.1
-    maxAbsYaw = max(maxAbsYaw, max(abs(lim1.x), abs(lim1.y)))
-    minPitch = min(minPitch, lim1.z)
-    maxPitch = max(maxPitch, lim1.w)
-  if abs(lim2.x) > 0.1 || abs(lim2.y) > 0.1
-    maxAbsYaw = max(maxAbsYaw, max(abs(lim2.x), abs(lim2.y)))
-    minPitch = min(minPitch, lim2.z)
-    maxPitch = max(maxPitch, lim2.w)
-  let limitsBlk = *turretBlk |> datablock_get_block_by_name("limits")
-  if limitsBlk != null
-    let yawRange = *limitsBlk |> datablock_getPoint2("yaw", float2(0.0, 0.0))
-    let pitchRange = *limitsBlk |> datablock_getPoint2("pitch", float2(0.0, 0.0))
-    if abs(yawRange.x) > 0.1 || abs(yawRange.y) > 0.1
-      maxAbsYaw = max(maxAbsYaw, max(abs(yawRange.x), abs(yawRange.y)))
-    if pitchRange.x < -0.1 || pitchRange.y > 0.1
-      minPitch = min(minPitch, pitchRange.x)
-      maxPitch = max(maxPitch, pitchRange.y)
-  if maxAbsYaw > 0.5
-    spec.yawLimitDeg = clamp(maxAbsYaw, 4.0, 180.0)
-    spec.isLimitedTraverse = spec.yawLimitDeg < 75.0
-  if minPitch < -0.5
-    spec.minPitchDeg = clamp(minPitch, -25.0, -2.0)
-  if maxPitch > 1.0
-    spec.maxPitchDeg = clamp(maxPitch, 8.0, 88.0)
 
 [never_inline]
 def private wto_record_shell_block(bBlk : DataBlock const&; var spec : WtoVehicleSpec&; isDefault : bool)
@@ -122,7 +89,7 @@ def private wto_parse_weapon_blk(weapBlkPath : string; var spec : WtoVehicleSpec
 def private wto_parse_unit_blk(className : string; isLightTag : bool; var spec : WtoVehicleSpec&) : bool
   if empty(className)
     return false
-  let relPath = find(className, "/") >= 0 ? ("gamedata/units/" + className + ".blk") : ("gamedata/units/tankModels/" + className + ".blk")
+  let relPath = wto_unit_model_path(className)
   var loaded = false
   datablock_load_cached(relPath, DataBlockReadFlag.ROBUST) <| $(mBlk)
     if mBlk.paramCount == 0u && mBlk.blockCount == 0u
@@ -137,6 +104,11 @@ def private wto_parse_unit_blk(className : string; isLightTag : bool; var spec :
       spec.vMaxFwd = clamp(fwdKmh / 3.6, 4.0, 28.0)
     if revKmh > 1.0
       spec.vMaxRev = clamp(revKmh / 3.6, 1.0, 16.0)
+    let physBlk = mBlk |> datablock_get_block_by_name("VehiclePhys")
+    if physBlk != null
+      let mechanics = *physBlk |> datablock_get_block_by_name("mechanics")
+      if mechanics != null
+        spec.canPivot = (*mechanics |> datablock_getReal("neutralGearRatio", 0.0)) > 0.0
     let commonBlk = mBlk |> datablock_get_block_by_name("commonWeapons")
     if commonBlk == null
       return
@@ -156,7 +128,6 @@ def private wto_parse_unit_blk(className : string; isLightTag : bool; var spec :
       let stabBlk = weapBlk |> datablock_get_block_by_name("gunStabilizer")
       if stabBlk != null
         spec.hasVertStab = *stabBlk |> datablock_getBool("hasVertical", false)
-      wto_parse_turret_limits(weapBlk |> datablock_get_block_by_name("turret"), spec)
       wto_parse_weapon_blk(wPath, spec)
   return loaded
 
@@ -182,11 +153,8 @@ def private wto_apply_runtime_fallbacks(unit : Unit const?; gm : IGroundModel co
     elif as_gun(weapon) != null
       gunCount++
   spec.isPureLauncher = gunCount == 0 && launcherCount > 0
-  if length(unit.weap.turret) == 0 && gunCount > 0
-    spec.isLimitedTraverse = true
-    spec.yawLimitDeg = min(spec.yawLimitDeg, 12.0)
   if !blkLoaded
-    if spec.isLimitedTraverse
+    if length(unit.weap.turret) == 0 && gunCount > 0
       spec.role = WTO_ROLE_TD
     elif isLightTag
       spec.role = WTO_ROLE_LIGHT

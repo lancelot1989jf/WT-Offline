@@ -139,8 +139,7 @@ def private wto_sm_handle_combat(world : WtoWorldSnap const&; now : float;
   let close = distXZ <= WTO_AI_FC_CLOSE_RANGE_M
   let urgentPush = slot.order.urgency == WTO_URGENCY_HIGH || distGoal > 130.0
   let canHalt = now >= tac.shortHaltCooldownUntil && !tac.repositionActive && wto_sm_stop_range_allowed(distXZ, slot)
-  let aimReady = (fc.gunReady && fc.aimTargetEid == slot.perceive.targetEid &&
-    (fc.lastAimErrDeg <= WTO_AI_SM_PREAIM_DEG || slot.spec.isLimitedTraverse))
+  let aimReady = (fc.gunReady && fc.aimTargetEid == slot.perceive.targetEid && fc.lastAimErrDeg <= WTO_AI_SM_PREAIM_DEG)
   if marchSpd > 0.0 && (close || (distXZ <= WTO_AI_FC_MID_RANGE_M && urgentPush))
     if wto_sm_waited_for_moving_shot(now, aimReady, slot) && canHalt
       wto_sm_set_state(now, WTO_STATE_SHORT_HALT, myPos, 0.0, "moving_shot_halt", distXZ, slot)
